@@ -1,0 +1,671 @@
+// Moon Ant School Management System — Prisma schema for the self-hosted
+// Node.js backend. Ported table-for-table from supabase/schema.sql.
+// RLS policies and security-definer helper functions are NOT reproduced here —
+// they are reimplemented as Node authorization checks in src/lib/authz.ts.
+// The set_updated_at() and fan_out_homework_completions() triggers ARE kept
+// as real Postgres triggers (see the raw SQL appended to the init migration)
+// since they have no auth dependency.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  parent
+  teacher
+  admin
+}
+
+enum LeaveStatus {
+  pending
+  approved
+  rejected
+}
+
+enum AttendanceStatus {
+  present
+  absent
+}
+
+enum SchoolStatus {
+  active
+  inactive
+  suspended
+}
+
+enum AdminStatus {
+  active
+  inactive
+  suspended
+}
+
+// The Super Admin account. Deliberately NOT a Profile row: every Profile is
+// required to belong to one school_id and every existing route scopes its
+// queries by req.user.schoolId, so a platform-level account that must never
+// see any single school's student/parent data is modeled as its own table
+// instead of a school-scoped one. See src/lib/authz.ts's denyPlatformAdmin.
+model PlatformAdmin {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name          String
+  email         String    @unique
+  phone         String
+  password_hash String
+  is_active     Boolean   @default(true)
+  last_login_at DateTime? @db.Timestamptz
+  created_at    DateTime  @default(now()) @db.Timestamptz
+  updated_at    DateTime  @default(now()) @db.Timestamptz
+
+  @@map("platform_admins")
+}
+
+// Append-only log of Super Admin platform actions (schools/admins lifecycle,
+// permission changes, admin/super-admin login+logout). Never written from
+// any student/parent-facing route, so it can never carry that data.
+model AuditLog {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  actor_type   String // 'platform_admin' | 'admin'
+  actor_id     String?  @db.Uuid
+  actor_label  String
+  action       String
+  target_type  String?
+  target_id    String?  @db.Uuid
+  target_label String?
+  metadata     Json?
+  created_at   DateTime @default(now()) @db.Timestamptz
+
+  @@map("audit_logs")
+}
+
+// Free-form key/value platform settings (spec section 3/4's "Platform
+// Settings" sidebar item). A generic key-value shape avoids needing a new
+// migration every time a new setting is added.
+model PlatformSetting {
+  key        String   @id
+  value      Json
+  updated_at DateTime @default(now()) @db.Timestamptz
+
+  @@map("platform_settings")
+}
+
+model School {
+  id            String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name          String
+  slug          String       @unique
+  code          String?      @unique
+  email         String?
+  phone         String?
+  address       String?
+  city          String?
+  state         String?
+  country       String?
+  website       String?
+  logo_url      String?
+  academic_year String?
+  status        SchoolStatus @default(active)
+  created_at    DateTime     @default(now()) @db.Timestamptz
+  updated_at    DateTime     @default(now()) @db.Timestamptz
+
+  subjects         Subject[]
+  profiles         Profile[]
+  classes          Class[]
+  students         Student[]
+  banners          Banner[]
+  news_events      NewsEvent[]
+  calendar_events  CalendarEvent[]
+  notifications    Notification[]
+  chat_threads     ChatThread[]
+  exams            Exam[]
+  fee_structures   FeeStructure[]
+  transport_routes TransportRoute[]
+
+  @@map("schools")
+}
+
+model Subject {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  school_id  String   @db.Uuid
+  name       String
+  created_at DateTime @default(now()) @db.Timestamptz
+
+  school                 School                @relation(fields: [school_id], references: [id], onDelete: Cascade)
+  profiles               Profile[]
+  teacher_class_subjects TeacherClassSubject[]
+  homework               Homework[]
+  timetable_slots        TimetableSlot[]
+  marks                  Mark[]
+  online_tests           OnlineTest[]
+
+  @@unique([school_id, name])
+  @@map("subjects")
+}
+
+model Profile {
+  id            String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  school_id     String       @db.Uuid
+  role          UserRole
+  name          String
+  phone         String
+  password_hash String
+  contact_email String?
+  designation   String?
+  subject_id    String?      @db.Uuid
+  is_active     Boolean      @default(true)
+  // Only meaningful when role = admin. admin_status null = active (matches
+  // pre-super-admin rows). permissions null = every permission granted —
+  // the default for every existing admin, so today's full-access behavior
+  // is unchanged until a Super Admin explicitly edits someone's permissions.
+  admin_status  AdminStatus?
+  permissions   Json?
+  created_at    DateTime     @default(now()) @db.Timestamptz
+  updated_at    DateTime     @default(now()) @db.Timestamptz
+
+  school  School   @relation(fields: [school_id], references: [id], onDelete: Cascade)
+  subject Subject? @relation(fields: [subject_id], references: [id], onDelete: SetNull)
+
+  incharge_of_classes      Class[]               @relation("ClassIncharge")
+  teacher_class_subjects   TeacherClassSubject[]
+  guardian_links           StudentGuardian[]
+  news_events_created      NewsEvent[]           @relation("NewsEventsCreatedBy")
+  calendar_events_created  CalendarEvent[]       @relation("CalendarEventsCreatedBy")
+  notifications_targeted   Notification[]        @relation("NotificationsAudienceUser")
+  notifications_created    Notification[]        @relation("NotificationsCreatedBy")
+  notification_reads       NotificationRead[]
+  leave_requests_requested LeaveRequest[]        @relation("LeaveRequestedBy")
+  leave_requests_reviewed  LeaveRequest[]        @relation("LeaveReviewedBy")
+  chat_participants        ChatParticipant[]
+  chat_messages_sent       ChatMessage[]
+  homework_assigned        Homework[]            @relation("HomeworkAssignedBy")
+  timetable_slots_taught   TimetableSlot[]       @relation("TimetableTeacher")
+  marks_entered            Mark[]                @relation("MarksEnteredBy")
+  fee_payments_recorded    FeePayment[]          @relation("FeePaymentsRecordedBy")
+  online_tests_created     OnlineTest[]          @relation("OnlineTestsCreatedBy")
+  attendance_marked        AttendanceRecord[]    @relation("AttendanceMarkedBy")
+  remarks_written          Remark[]              @relation("RemarksTeacher")
+
+  @@unique([school_id, phone])
+  @@map("profiles")
+}
+
+model Class {
+  id                  String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  school_id           String   @db.Uuid
+  name                String
+  section             String
+  academic_year       String
+  incharge_teacher_id String?  @db.Uuid
+  is_active           Boolean  @default(true)
+  created_at          DateTime @default(now()) @db.Timestamptz
+  updated_at          DateTime @default(now()) @db.Timestamptz
+
+  school                 School                @relation(fields: [school_id], references: [id], onDelete: Cascade)
+  incharge_teacher       Profile?              @relation("ClassIncharge", fields: [incharge_teacher_id], references: [id], onDelete: SetNull)
+  students               Student[]
+  teacher_class_subjects TeacherClassSubject[]
+  notifications          Notification[]
+  homework               Homework[]
+  timetable_slots        TimetableSlot[]
+  exams                  Exam[]
+  fee_structures         FeeStructure[]
+  online_tests           OnlineTest[]
+  attendance_records     AttendanceRecord[]
+
+  @@unique([school_id, name, section, academic_year])
+  @@map("classes")
+}
+
+model TeacherClassSubject {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  teacher_id String   @db.Uuid
+  class_id   String   @db.Uuid
+  subject_id String   @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz
+
+  teacher Profile @relation(fields: [teacher_id], references: [id], onDelete: Cascade)
+  class   Class   @relation(fields: [class_id], references: [id], onDelete: Cascade)
+  subject Subject @relation(fields: [subject_id], references: [id], onDelete: Cascade)
+
+  @@unique([teacher_id, class_id, subject_id])
+  @@map("teacher_class_subjects")
+}
+
+model Student {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  school_id    String    @db.Uuid
+  class_id     String    @db.Uuid
+  name         String
+  roll_no      String
+  reg_no       String
+  father_name  String?
+  mother_name  String?
+  dob          DateTime? @db.Date
+  address      String?
+  father_phone String?
+  is_active    Boolean   @default(true)
+  created_at   DateTime  @default(now()) @db.Timestamptz
+  updated_at   DateTime  @default(now()) @db.Timestamptz
+
+  school               School               @relation(fields: [school_id], references: [id], onDelete: Cascade)
+  class                Class                @relation(fields: [class_id], references: [id], onDelete: Restrict)
+  guardians            StudentGuardian[]
+  homework_completions HomeworkCompletion[]
+  leave_requests       LeaveRequest[]
+  marks                Mark[]
+  fee_invoices         FeeInvoice[]
+  student_transport    StudentTransport?
+  online_test_scores   OnlineTestScore[]
+  attendance_records   AttendanceRecord[]
+  remarks              Remark[]
+
+  @@unique([school_id, reg_no])
+  @@unique([class_id, roll_no])
+  @@map("students")
+}
+
+model StudentGuardian {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  student_id   String   @db.Uuid
+  guardian_id  String   @db.Uuid
+  relationship String
+  is_primary   Boolean  @default(false)
+  created_at   DateTime @default(now()) @db.Timestamptz
+
+  student  Student @relation(fields: [student_id], references: [id], onDelete: Cascade)
+  guardian Profile @relation(fields: [guardian_id], references: [id], onDelete: Cascade)
+
+  @@unique([student_id, guardian_id])
+  @@map("student_guardians")
+}
+
+model Banner {
+  id                 String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  school_id          String   @db.Uuid
+  title              String
+  description        String?
+  gradient_start_hex String?
+  gradient_end_hex   String?
+  is_active          Boolean  @default(true)
+  sort_order         Int      @default(0)
+  created_at         DateTime @default(now()) @db.Timestamptz
+  updated_at         DateTime @default(now()) @db.Timestamptz
+
+  school School @relation(fields: [school_id], references: [id], onDelete: Cascade)
+
+  @@map("banners")
+}
+
+model NewsEvent {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  school_id   String   @db.Uuid
+  title       String
+  event_date  DateTime @db.Date
+  category    String
+  description String?
+  created_by  String?  @db.Uuid
+  created_at  DateTime @default(now()) @db.Timestamptz
+  updated_at  DateTime @default(now()) @db.Timestamptz
+
+  school  School   @relation(fields: [school_id], references: [id], onDelete: Cascade)
+  creator Profile? @relation("NewsEventsCreatedBy", fields: [created_by], references: [id], onDelete: SetNull)
+
+  @@map("news_events")
+}
+
+model CalendarEvent {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  school_id   String   @db.Uuid
+  event_date  DateTime @db.Date
+  title       String
+  type        String
+  description String?
+  created_by  String?  @db.Uuid
+  created_at  DateTime @default(now()) @db.Timestamptz
+  updated_at  DateTime @default(now()) @db.Timestamptz
+
+  school  School   @relation(fields: [school_id], references: [id], onDelete: Cascade)
+  creator Profile? @relation("CalendarEventsCreatedBy", fields: [created_by], references: [id], onDelete: SetNull)
+
+  @@map("calendar_events")
+}
+
+model Notification {
+  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  school_id         String    @db.Uuid
+  title             String
+  message           String
+  audience_type     String
+  audience_role     UserRole?
+  audience_class_id String?   @db.Uuid
+  audience_user_id  String?   @db.Uuid
+  created_by        String?   @db.Uuid
+  created_at        DateTime  @default(now()) @db.Timestamptz
+
+  school         School             @relation(fields: [school_id], references: [id], onDelete: Cascade)
+  audience_class Class?             @relation(fields: [audience_class_id], references: [id], onDelete: Cascade)
+  audience_user  Profile?           @relation("NotificationsAudienceUser", fields: [audience_user_id], references: [id], onDelete: Cascade)
+  creator        Profile?           @relation("NotificationsCreatedBy", fields: [created_by], references: [id], onDelete: SetNull)
+  reads          NotificationRead[]
+
+  @@map("notifications")
+}
+
+model NotificationRead {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  notification_id String   @db.Uuid
+  profile_id      String   @db.Uuid
+  read_at         DateTime @default(now()) @db.Timestamptz
+
+  notification Notification @relation(fields: [notification_id], references: [id], onDelete: Cascade)
+  profile      Profile      @relation(fields: [profile_id], references: [id], onDelete: Cascade)
+
+  @@unique([notification_id, profile_id])
+  @@map("notification_reads")
+}
+
+model LeaveRequest {
+  id           String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  student_id   String      @db.Uuid
+  requested_by String      @db.Uuid
+  from_date    DateTime    @db.Date
+  to_date      DateTime    @db.Date
+  reason       String
+  status       LeaveStatus @default(pending)
+  reviewed_by  String?     @db.Uuid
+  reviewed_at  DateTime?   @db.Timestamptz
+  created_at   DateTime    @default(now()) @db.Timestamptz
+  updated_at   DateTime    @default(now()) @db.Timestamptz
+
+  student   Student  @relation(fields: [student_id], references: [id], onDelete: Cascade)
+  requester Profile  @relation("LeaveRequestedBy", fields: [requested_by], references: [id], onDelete: Cascade)
+  reviewer  Profile? @relation("LeaveReviewedBy", fields: [reviewed_by], references: [id], onDelete: SetNull)
+
+  @@map("leave_requests")
+}
+
+model ChatThread {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  school_id  String   @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz
+
+  school       School            @relation(fields: [school_id], references: [id], onDelete: Cascade)
+  participants ChatParticipant[]
+  messages     ChatMessage[]
+
+  @@map("chat_threads")
+}
+
+model ChatParticipant {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  thread_id  String   @db.Uuid
+  profile_id String   @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz
+
+  thread  ChatThread @relation(fields: [thread_id], references: [id], onDelete: Cascade)
+  profile Profile    @relation(fields: [profile_id], references: [id], onDelete: Cascade)
+
+  @@unique([thread_id, profile_id])
+  @@map("chat_participants")
+}
+
+model ChatMessage {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  thread_id  String   @db.Uuid
+  sender_id  String   @db.Uuid
+  body       String
+  created_at DateTime @default(now()) @db.Timestamptz
+
+  thread ChatThread @relation(fields: [thread_id], references: [id], onDelete: Cascade)
+  sender Profile    @relation(fields: [sender_id], references: [id], onDelete: Cascade)
+
+  @@map("chat_messages")
+}
+
+model Homework {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  class_id    String   @db.Uuid
+  subject_id  String?  @db.Uuid
+  assigned_by String?  @db.Uuid
+  due_date    DateTime @db.Date
+  description String
+  created_at  DateTime @default(now()) @db.Timestamptz
+  updated_at  DateTime @default(now()) @db.Timestamptz
+
+  class       Class                @relation(fields: [class_id], references: [id], onDelete: Cascade)
+  subject     Subject?             @relation(fields: [subject_id], references: [id], onDelete: SetNull)
+  assigner    Profile?             @relation("HomeworkAssignedBy", fields: [assigned_by], references: [id], onDelete: SetNull)
+  completions HomeworkCompletion[]
+
+  @@map("homework")
+}
+
+model HomeworkCompletion {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  homework_id  String    @db.Uuid
+  student_id   String    @db.Uuid
+  is_completed Boolean   @default(false)
+  completed_at DateTime? @db.Timestamptz
+  created_at   DateTime  @default(now()) @db.Timestamptz
+  updated_at   DateTime  @default(now()) @db.Timestamptz
+
+  homework Homework @relation(fields: [homework_id], references: [id], onDelete: Cascade)
+  student  Student  @relation(fields: [student_id], references: [id], onDelete: Cascade)
+
+  @@unique([homework_id, student_id])
+  @@map("homework_completions")
+}
+
+model TimetableSlot {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  class_id    String   @db.Uuid
+  day_of_week Int?     @db.SmallInt
+  start_time  DateTime @db.Time
+  end_time    DateTime @db.Time
+  subject_id  String?  @db.Uuid
+  teacher_id  String?  @db.Uuid
+  label       String?
+  sort_order  Int      @default(0)
+  created_at  DateTime @default(now()) @db.Timestamptz
+  updated_at  DateTime @default(now()) @db.Timestamptz
+
+  class   Class    @relation(fields: [class_id], references: [id], onDelete: Cascade)
+  subject Subject? @relation(fields: [subject_id], references: [id], onDelete: SetNull)
+  teacher Profile? @relation("TimetableTeacher", fields: [teacher_id], references: [id], onDelete: SetNull)
+
+  @@unique([class_id, day_of_week, start_time])
+  @@map("timetable_slots")
+}
+
+model Exam {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  school_id     String    @db.Uuid
+  class_id      String    @db.Uuid
+  name          String
+  term          String?
+  academic_year String
+  exam_date     DateTime? @db.Date
+  created_at    DateTime  @default(now()) @db.Timestamptz
+  updated_at    DateTime  @default(now()) @db.Timestamptz
+
+  school School @relation(fields: [school_id], references: [id], onDelete: Cascade)
+  class  Class  @relation(fields: [class_id], references: [id], onDelete: Cascade)
+  marks  Mark[]
+
+  @@map("exams")
+}
+
+model Mark {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  exam_id        String   @db.Uuid
+  student_id     String   @db.Uuid
+  subject_id     String   @db.Uuid
+  marks_obtained Decimal  @db.Decimal(6, 2)
+  total_marks    Decimal  @db.Decimal(6, 2)
+  grade          String?
+  entered_by     String?  @db.Uuid
+  created_at     DateTime @default(now()) @db.Timestamptz
+  updated_at     DateTime @default(now()) @db.Timestamptz
+
+  exam    Exam     @relation(fields: [exam_id], references: [id], onDelete: Cascade)
+  student Student  @relation(fields: [student_id], references: [id], onDelete: Cascade)
+  subject Subject  @relation(fields: [subject_id], references: [id], onDelete: Cascade)
+  enterer Profile? @relation("MarksEnteredBy", fields: [entered_by], references: [id], onDelete: SetNull)
+
+  @@unique([exam_id, student_id, subject_id])
+  @@map("marks")
+}
+
+model FeeStructure {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  school_id     String   @db.Uuid
+  class_id      String   @db.Uuid
+  term          String
+  academic_year String
+  total_amount  Decimal  @db.Decimal(10, 2)
+  due_date      DateTime @db.Date
+  created_at    DateTime @default(now()) @db.Timestamptz
+  updated_at    DateTime @default(now()) @db.Timestamptz
+
+  school   School       @relation(fields: [school_id], references: [id], onDelete: Cascade)
+  class    Class        @relation(fields: [class_id], references: [id], onDelete: Cascade)
+  invoices FeeInvoice[]
+
+  @@map("fee_structures")
+}
+
+model FeeInvoice {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  student_id       String   @db.Uuid
+  fee_structure_id String   @db.Uuid
+  total_amount     Decimal  @db.Decimal(10, 2)
+  due_date         DateTime @db.Date
+  created_at       DateTime @default(now()) @db.Timestamptz
+  updated_at       DateTime @default(now()) @db.Timestamptz
+
+  student       Student      @relation(fields: [student_id], references: [id], onDelete: Cascade)
+  fee_structure FeeStructure @relation(fields: [fee_structure_id], references: [id], onDelete: Cascade)
+  payments      FeePayment[]
+
+  @@unique([student_id, fee_structure_id])
+  @@map("fee_invoices")
+}
+
+model FeePayment {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  invoice_id      String   @db.Uuid
+  amount          Decimal  @db.Decimal(10, 2)
+  paid_at         DateTime @default(now()) @db.Timestamptz
+  method          String?
+  transaction_ref String?
+  recorded_by     String?  @db.Uuid
+
+  invoice  FeeInvoice @relation(fields: [invoice_id], references: [id], onDelete: Cascade)
+  recorder Profile?   @relation("FeePaymentsRecordedBy", fields: [recorded_by], references: [id], onDelete: SetNull)
+
+  @@map("fee_payments")
+}
+
+model TransportRoute {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  school_id    String   @db.Uuid
+  route_no     String
+  vehicle_no   String?
+  driver_name  String?
+  driver_phone String?
+  created_at   DateTime @default(now()) @db.Timestamptz
+  updated_at   DateTime @default(now()) @db.Timestamptz
+
+  school            School             @relation(fields: [school_id], references: [id], onDelete: Cascade)
+  student_transport StudentTransport[]
+
+  @@unique([school_id, route_no])
+  @@map("transport_routes")
+}
+
+model StudentTransport {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  student_id   String    @unique @db.Uuid
+  route_id     String    @db.Uuid
+  pickup_point String?
+  pickup_time  DateTime? @db.Time
+  created_at   DateTime  @default(now()) @db.Timestamptz
+  updated_at   DateTime  @default(now()) @db.Timestamptz
+
+  student Student        @relation(fields: [student_id], references: [id], onDelete: Cascade)
+  route   TransportRoute @relation(fields: [route_id], references: [id], onDelete: Cascade)
+
+  @@map("student_transport")
+}
+
+model OnlineTest {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  class_id         String   @db.Uuid
+  subject_id       String?  @db.Uuid
+  title            String
+  test_date        DateTime @db.Date
+  duration_minutes Int
+  total_marks      Decimal  @db.Decimal(6, 2)
+  created_by       String?  @db.Uuid
+  created_at       DateTime @default(now()) @db.Timestamptz
+  updated_at       DateTime @default(now()) @db.Timestamptz
+
+  class   Class             @relation(fields: [class_id], references: [id], onDelete: Cascade)
+  subject Subject?          @relation(fields: [subject_id], references: [id], onDelete: SetNull)
+  creator Profile?          @relation("OnlineTestsCreatedBy", fields: [created_by], references: [id], onDelete: SetNull)
+  scores  OnlineTestScore[]
+
+  @@map("online_tests")
+}
+
+model OnlineTestScore {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  test_id        String    @db.Uuid
+  student_id     String    @db.Uuid
+  score_obtained Decimal?  @db.Decimal(6, 2)
+  submitted_at   DateTime? @db.Timestamptz
+  created_at     DateTime  @default(now()) @db.Timestamptz
+  updated_at     DateTime  @default(now()) @db.Timestamptz
+
+  test    OnlineTest @relation(fields: [test_id], references: [id], onDelete: Cascade)
+  student Student    @relation(fields: [student_id], references: [id], onDelete: Cascade)
+
+  @@unique([test_id, student_id])
+  @@map("online_test_scores")
+}
+
+model AttendanceRecord {
+  id              String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  student_id      String           @db.Uuid
+  class_id        String           @db.Uuid
+  attendance_date DateTime         @default(dbgenerated("CURRENT_DATE")) @db.Date
+  status          AttendanceStatus @default(present)
+  marked_by       String?          @db.Uuid
+  marked_at       DateTime         @default(now()) @db.Timestamptz
+  updated_at      DateTime         @default(now()) @db.Timestamptz
+
+  student Student  @relation(fields: [student_id], references: [id], onDelete: Cascade)
+  class   Class    @relation(fields: [class_id], references: [id], onDelete: Cascade)
+  marker  Profile? @relation("AttendanceMarkedBy", fields: [marked_by], references: [id], onDelete: SetNull)
+
+  @@unique([student_id, attendance_date])
+  @@map("attendance_records")
+}
+
+model Remark {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  student_id  String   @db.Uuid
+  teacher_id  String?  @db.Uuid
+  remark      String
+  type        String
+  remark_date DateTime @default(dbgenerated("CURRENT_DATE")) @db.Date
+  created_at  DateTime @default(now()) @db.Timestamptz
+  updated_at  DateTime @default(now()) @db.Timestamptz
+
+  student Student  @relation(fields: [student_id], references: [id], onDelete: Cascade)
+  teacher Profile? @relation("RemarksTeacher", fields: [teacher_id], references: [id], onDelete: SetNull)
+
+  @@map("remarks")
+}
