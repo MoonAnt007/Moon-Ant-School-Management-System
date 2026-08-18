@@ -76,10 +76,18 @@ Future<T?> showResponsiveFormSheet<T>({
 /// On failure the sheet stays open and the error is surfaced in a SnackBar —
 /// without this, a rejected write (e.g. an RLS policy denial) looks identical
 /// to a successful save because nothing else reports it.
-Future<void> runFormSubmit(BuildContext context, Future<void> Function() action) async {
+Future<void> runFormSubmit(
+  BuildContext context,
+  Future<void> Function() action, {
+  String? successMessage,
+}) async {
   try {
     await action();
-    if (context.mounted) Navigator.pop(context);
+    if (context.mounted) {
+      final messenger = successMessage != null ? ScaffoldMessenger.of(context) : null;
+      Navigator.pop(context);
+      if (messenger != null) messenger.showSnackBar(SnackBar(content: Text(successMessage!)));
+    }
   } catch (e) {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(

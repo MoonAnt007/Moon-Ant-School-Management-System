@@ -36,7 +36,7 @@ class _ClassStudentsScreenState extends State<ClassStudentsScreen> {
 
     return Scaffold(
       appBar: AppBar(title: Text(widget.classSection)),
-      floatingActionButton: isAdmin
+      floatingActionButton: (isAdmin || isInchargeTeacher)
           ? FloatingActionButton(
               backgroundColor: AppColors.tileStudents,
               onPressed: () => _showStudentForm(context, data),
@@ -241,19 +241,23 @@ class _ClassStudentsScreenState extends State<ClassStudentsScreen> {
                             ..fatherPhone = fatherPhoneController.text.trim();
                           runFormSubmit(context, () => data.saveStudentEdits(existing));
                         } else {
-                          runFormSubmit(context, () => data.addStudent(StudentModel(
-                            id: 's${DateTime.now().millisecondsSinceEpoch}',
-                            name: nameController.text.trim(),
-                            className: className,
-                            section: section,
-                            rollNo: rollNoController.text.trim(),
-                            regNo: regNoController.text.trim(),
-                            fatherName: fatherNameController.text.trim(),
-                            motherName: motherNameController.text.trim(),
-                            dob: dobController.text.trim(),
-                            address: addressController.text.trim(),
-                            fatherPhone: fatherPhoneController.text.trim(),
-                          )));
+                          runFormSubmit(
+                            context,
+                            () => data.addStudent(StudentModel(
+                              id: 's${DateTime.now().millisecondsSinceEpoch}',
+                              name: nameController.text.trim(),
+                              className: className,
+                              section: section,
+                              rollNo: rollNoController.text.trim(),
+                              regNo: regNoController.text.trim(),
+                              fatherName: fatherNameController.text.trim(),
+                              motherName: motherNameController.text.trim(),
+                              dob: dobController.text.trim(),
+                              address: addressController.text.trim(),
+                              fatherPhone: fatherPhoneController.text.trim(),
+                            )),
+                            successMessage: 'Student added successfully to Class ${widget.classSection}.',
+                          );
                         }
                       },
                       child: const Text('Save'),

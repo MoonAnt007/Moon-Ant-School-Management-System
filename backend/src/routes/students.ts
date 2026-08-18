@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { db } from '../db';
 import { dateOnly } from '../lib/serialize';
 import { isAdminWithPermission, requireAuth, scopedStudentIds, denyPlatformAdmin } from '../lib/authz';
-import { badRequest, forbidden, notFound } from '../lib/errors';
+import { badRequest, conflict, forbidden, notFound } from '../lib/errors';
 
 export const studentsRouter = Router();
 studentsRouter.use(requireAuth);
@@ -43,11 +43,32 @@ const studentSchema = z.object({
   father_phone: z.string().nullable().optional(),
 });
 
-// Mirrors students_write (admin-only).
+// Mirrors students_write (admin), extended to also allow the class-incharge
+// teacher of the target class — checked here, not just hidden in the UI, so
+// a teacher can't bypass it by editing the class_id in the request.
 studentsRouter.post('/', async (req, res, next) => {
   try {
-    if (!(await isAdminWithPermission(req.user!, 'students.create'))) return next(forbidden());
     const body = studentSchema.parse(req.body);
+
+    let authorized = await isAdminWithPermission(req.user!, 'students.create');
+    if (!authorized && req.user!.role === 'teacher') {
+      const klass = await db.class.findFirst({
+        where: { id: body.class_id, school_id: req.user!.schoolId!, incharge_teacher_id: req.user!.sub },
+      });
+      authorized = Boolean(klass);
+    }
+    if (!authorized) return next(forbidden('You are not authorized to add students to this class.'));
+
+    const conflicting = await db.student.findFirst({
+      where: {
+        OR: [
+          { school_id: req.user!.schoolId!, reg_no: body.reg_no },
+          { class_id: body.class_id, roll_no: body.roll_no },
+        ],
+      },
+    });
+    if (conflicting) return next(conflict('A student with this registration number or roll number already exists.'));
+
     const created = await db.student.create({
       data: {
         school_id: req.user!.schoolId!,
