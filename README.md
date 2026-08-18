@@ -48,3 +48,25 @@ Edit `api_env.json`'s `API_BASE_URL` if your backend isn't on `http://localhost:
 
 - `backend/.env` and `api_env.json` are both gitignored (they're per-environment secrets/config) — always copy from the matching `.example` file.
 - The Super Admin role logs in with the same screen as everyone else; the "School Name" field can be left as-is or blank, since a Super Admin isn't tied to a school.
+
+## Deploying the backend (so the app works off your own machine)
+
+Running the backend on `localhost` (or behind a temporary tunnel like a Cloudflare quick tunnel)
+only works while your machine and that tunnel process stay running — the URL dies the moment
+either stops, which is why a previously-shared APK will start failing with a "Failed host lookup"
+error. For a stable URL that works anytime, deploy the backend properly instead:
+
+1. Get a free Postgres database from [Neon](https://neon.tech) (or any managed Postgres) and copy
+   its connection string.
+2. On [Render](https://render.com), create a new **Blueprint** from this repo — it reads
+   `render.yaml` at the repo root and creates the web service for you. When prompted, paste the
+   Neon connection string in as `DATABASE_URL` (Render's own Postgres add-on is no longer free, so
+   Neon is the free option).
+3. Once deployed, open a shell on the Render service (or run locally against the same
+   `DATABASE_URL`) and run `npm run seed` once to create the demo accounts.
+4. Update `api_env.json` (or `api_env_share.json`) with `API_BASE_URL` set to your Render service's
+   `https://…onrender.com` URL, then rebuild: `flutter build apk --release --dart-define-from-file=api_env_share.json`.
+5. Re-share the new APK — it'll keep working regardless of whether your own machine is on.
+
+Note: Render's free web service plan spins down after 15 minutes of inactivity and takes a few
+seconds to wake back up on the next request — expect a slow first login after idle periods.
