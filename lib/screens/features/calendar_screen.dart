@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:table_calendar/table_calendar.dart';
 import '../../core/app_colors.dart';
+import '../../core/responsive.dart';
 import '../../models/app_models.dart';
 import '../../providers/app_data_provider.dart';
 import '../../widgets/feature_scaffold.dart';
@@ -28,8 +29,18 @@ class _CalendarScreenState extends State<CalendarScreen> {
     }
   }
 
-  List<CalendarEventItem> _eventsFor(DateTime day, List<CalendarEventItem> all) {
-    return all.where((e) => e.date.year == day.year && e.date.month == day.month && e.date.day == day.day).toList();
+  List<CalendarEventItem> _eventsFor(
+    DateTime day,
+    List<CalendarEventItem> all,
+  ) {
+    return all
+        .where(
+          (e) =>
+              e.date.year == day.year &&
+              e.date.month == day.month &&
+              e.date.day == day.day,
+        )
+        .toList();
   }
 
   @override
@@ -59,36 +70,65 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 },
                 eventLoader: (day) => _eventsFor(day, events),
                 calendarStyle: const CalendarStyle(
-                  selectedDecoration: BoxDecoration(color: AppColors.brandYellowDark, shape: BoxShape.circle),
-                  todayDecoration: BoxDecoration(color: AppColors.brandYellowPale, shape: BoxShape.circle),
+                  selectedDecoration: BoxDecoration(
+                    color: AppColors.brandYellowDark,
+                    shape: BoxShape.circle,
+                  ),
+                  todayDecoration: BoxDecoration(
+                    color: AppColors.brandYellowPale,
+                    shape: BoxShape.circle,
+                  ),
                   todayTextStyle: TextStyle(color: AppColors.ink),
-                  markerDecoration: BoxDecoration(color: AppColors.tileCalendar, shape: BoxShape.circle),
+                  markerDecoration: BoxDecoration(
+                    color: AppColors.tileCalendar,
+                    shape: BoxShape.circle,
+                  ),
                 ),
-                headerStyle: const HeaderStyle(formatButtonVisible: false, titleCentered: true),
+                headerStyle: const HeaderStyle(
+                  formatButtonVisible: false,
+                  titleCentered: true,
+                ),
               ),
             ),
           ),
           Expanded(
-            child: selectedEvents.isEmpty
-                ? const EmptyState(icon: Icons.event_busy_outlined, message: 'No events on this day.')
-                : ListView.separated(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    itemCount: selectedEvents.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 8),
-                    itemBuilder: (context, i) {
-                      final e = selectedEvents[i];
-                      return Card(
-                        child: ListTile(
-                          leading: CircleAvatar(
-                            backgroundColor: _typeColor(e.type),
-                            child: const Icon(Icons.event, color: AppColors.white, size: 18),
+            child: RefreshIndicator(
+              onRefresh: () =>
+                  runRefresh(context, context.read<AppDataProvider>().refresh),
+              child: selectedEvents.isEmpty
+                  ? const RefreshableEmptyState(
+                      icon: Icons.event_busy_outlined,
+                      message: 'No events on this day.',
+                    )
+                  : ListView.separated(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      itemCount: selectedEvents.length,
+                      separatorBuilder: (_, _) => const SizedBox(height: 8),
+                      itemBuilder: (context, i) {
+                        final e = selectedEvents[i];
+                        return Card(
+                          child: ListTile(
+                            leading: CircleAvatar(
+                              backgroundColor: _typeColor(e.type),
+                              child: const Icon(
+                                Icons.event,
+                                color: AppColors.white,
+                                size: 18,
+                              ),
+                            ),
+                            title: Text(
+                              e.title,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            subtitle: Text(e.type),
                           ),
-                          title: Text(e.title, style: const TextStyle(fontWeight: FontWeight.bold)),
-                          subtitle: Text(e.type),
-                        ),
-                      );
-                    },
-                  ),
+                        );
+                      },
+                    ),
+            ),
           ),
         ],
       ),

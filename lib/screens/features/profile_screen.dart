@@ -10,26 +10,55 @@ class ProfileScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final user = context.watch<AuthProvider>().currentUser;
+    final auth = context.watch<AuthProvider>();
+    final user = auth.currentUser;
 
     return FeatureScaffold(
       title: 'Profile',
+      onRefresh: auth.restoreSession,
       body: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(20),
         children: [
-          const CircleAvatar(radius: 44, backgroundColor: AppColors.brandYellowPale, child: Icon(Icons.person, size: 48, color: AppColors.ink)),
+          const CircleAvatar(
+            radius: 44,
+            backgroundColor: AppColors.brandYellowPale,
+            child: Icon(Icons.person, size: 48, color: AppColors.ink),
+          ),
           const SizedBox(height: 16),
-          Center(child: Text(user?.name ?? '-', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
-          Center(child: Text(user?.designation ?? '-', style: const TextStyle(color: AppColors.inkSoft))),
+          Center(
+            child: Text(
+              user?.name ?? '-',
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ),
+          ),
+          Center(
+            child: Text(
+              user?.designation ?? '-',
+              style: const TextStyle(color: AppColors.inkSoft),
+            ),
+          ),
           const SizedBox(height: 24),
           Card(
             child: Column(
               children: [
-                ListTile(leading: const Icon(Icons.email_outlined), title: const Text('Email'), subtitle: Text(user?.email ?? '-')),
+                ListTile(
+                  leading: const Icon(Icons.email_outlined),
+                  title: const Text('Email'),
+                  subtitle: Text(user?.email ?? '-'),
+                ),
                 const Divider(height: 1),
-                ListTile(leading: const Icon(Icons.phone_outlined), title: const Text('Phone'), subtitle: Text(user?.phone ?? '-')),
+                ListTile(
+                  leading: const Icon(Icons.phone_outlined),
+                  title: const Text('Phone'),
+                  subtitle: Text(user?.phone ?? '-'),
+                ),
                 const Divider(height: 1),
-                ListTile(leading: const Icon(Icons.badge_outlined), title: const Text('Role'), subtitle: Text(user?.role.name ?? '-')),
+                ListTile(
+                  leading: const Icon(Icons.badge_outlined),
+                  title: const Text('Role'),
+                  subtitle: Text(user?.role.name ?? '-'),
+                ),
               ],
             ),
           ),
@@ -39,7 +68,10 @@ class ProfileScreen extends StatelessWidget {
               leading: const Icon(Icons.lock_outline),
               title: const Text('Change Password'),
               trailing: const Icon(Icons.chevron_right),
-              onTap: () => _showChangePasswordDialog(context, context.read<AuthProvider>()),
+              onTap: () => _showChangePasswordDialog(
+                context,
+                context.read<AuthProvider>(),
+              ),
             ),
           ),
         ],
@@ -61,24 +93,33 @@ class ProfileScreen extends StatelessWidget {
             TextField(
               controller: passwordController,
               obscureText: true,
-              decoration: const InputDecoration(hintText: 'New password (min 6 characters)'),
+              decoration: const InputDecoration(
+                hintText: 'New password (min 6 characters)',
+              ),
             ),
             const SizedBox(height: 10),
             TextField(
               controller: confirmController,
               obscureText: true,
-              decoration: const InputDecoration(hintText: 'Confirm new password'),
+              decoration: const InputDecoration(
+                hintText: 'Confirm new password',
+              ),
             ),
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
           TextButton(
             onPressed: () {
               final newPassword = passwordController.text.trim();
               if (newPassword.length < 6) {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Password must be at least 6 characters')),
+                  const SnackBar(
+                    content: Text('Password must be at least 6 characters'),
+                  ),
                 );
                 return;
               }

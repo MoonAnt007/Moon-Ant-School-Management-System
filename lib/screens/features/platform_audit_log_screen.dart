@@ -18,33 +18,44 @@ class PlatformAuditLogScreen extends StatelessWidget {
     return FeatureScaffold(
       title: 'Audit Logs',
       maxContentWidth: 800,
-      body: RefreshIndicator(
-        onRefresh: data.refreshActivity,
-        child: entries.isEmpty
-            ? const EmptyState(icon: Icons.receipt_long_outlined, message: 'No audit log entries yet.')
-            : ListView.separated(
-                padding: const EdgeInsets.all(12),
-                itemCount: entries.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 8),
-                itemBuilder: (context, i) {
-                  final e = entries[i];
-                  return Card(
-                    child: ListTile(
-                      leading: Icon(
-                        e.actorType == 'platform_admin' ? Icons.shield_outlined : Icons.badge_outlined,
-                        color: AppColors.tileAuditLogs,
-                      ),
-                      title: Text(e.action.replaceAll('_', ' ').replaceAll('.', ' ')),
-                      subtitle: Text('${e.actorLabel}${e.targetLabel != null ? ' → ${e.targetLabel}' : ''}'),
-                      trailing: Text(
-                        '${e.createdAt.day}/${e.createdAt.month} ${e.createdAt.hour.toString().padLeft(2, '0')}:${e.createdAt.minute.toString().padLeft(2, '0')}',
-                        style: const TextStyle(fontSize: 11, color: AppColors.inkSoft),
+      onRefresh: data.refreshActivity,
+      body: entries.isEmpty
+          ? const RefreshableEmptyState(
+              icon: Icons.receipt_long_outlined,
+              message: 'No audit log entries yet.',
+            )
+          : ListView.separated(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.all(12),
+              itemCount: entries.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 8),
+              itemBuilder: (context, i) {
+                final e = entries[i];
+                return Card(
+                  child: ListTile(
+                    leading: Icon(
+                      e.actorType == 'platform_admin'
+                          ? Icons.shield_outlined
+                          : Icons.badge_outlined,
+                      color: AppColors.tileAuditLogs,
+                    ),
+                    title: Text(
+                      e.action.replaceAll('_', ' ').replaceAll('.', ' '),
+                    ),
+                    subtitle: Text(
+                      '${e.actorLabel}${e.targetLabel != null ? ' → ${e.targetLabel}' : ''}',
+                    ),
+                    trailing: Text(
+                      '${e.createdAt.day}/${e.createdAt.month} ${e.createdAt.hour.toString().padLeft(2, '0')}:${e.createdAt.minute.toString().padLeft(2, '0')}',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: AppColors.inkSoft,
                       ),
                     ),
-                  );
-                },
-              ),
-      ),
+                  ),
+                );
+              },
+            ),
     );
   }
 }

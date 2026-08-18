@@ -10,11 +10,14 @@ class NewsEventsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final items = context.watch<AppDataProvider>().newsEvents;
+    final data = context.watch<AppDataProvider>();
+    final items = data.newsEvents;
 
     return FeatureScaffold(
       title: 'News & Events',
+      onRefresh: data.refresh,
       body: ListView.separated(
+        physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(12),
         itemCount: items.length,
         separatorBuilder: (_, _) => const SizedBox(height: 8),
@@ -25,10 +28,19 @@ class NewsEventsScreen extends StatelessWidget {
             child: ListTile(
               onTap: () => _showDetail(context, item),
               leading: CircleAvatar(
-                backgroundColor: isEvent ? AppColors.tileNewsEvents : AppColors.tileTimetable,
-                child: Icon(isEvent ? Icons.event_outlined : Icons.article_outlined, color: AppColors.white, size: 20),
+                backgroundColor: isEvent
+                    ? AppColors.tileNewsEvents
+                    : AppColors.tileTimetable,
+                child: Icon(
+                  isEvent ? Icons.event_outlined : Icons.article_outlined,
+                  color: AppColors.white,
+                  size: 20,
+                ),
               ),
-              title: Text(item.title, style: const TextStyle(fontWeight: FontWeight.bold)),
+              title: Text(
+                item.title,
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
               subtitle: Text('${item.category} • ${item.date}'),
             ),
           );
@@ -44,7 +56,10 @@ class NewsEventsScreen extends StatelessWidget {
         title: Text(item.title),
         content: Text(item.description),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close')),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close'),
+          ),
         ],
       ),
     );

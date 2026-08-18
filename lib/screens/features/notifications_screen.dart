@@ -14,9 +14,14 @@ class NotificationsScreen extends StatelessWidget {
 
     return FeatureScaffold(
       title: 'Notifications',
+      onRefresh: data.refresh,
       body: items.isEmpty
-          ? const EmptyState(icon: Icons.notifications_none, message: 'No notifications yet.')
+          ? const RefreshableEmptyState(
+              icon: Icons.notifications_none,
+              message: 'No notifications yet.',
+            )
           : ListView.separated(
+              physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.all(12),
               itemCount: items.length,
               separatorBuilder: (_, _) => const SizedBox(height: 8),
@@ -26,12 +31,31 @@ class NotificationsScreen extends StatelessWidget {
                   child: ListTile(
                     onTap: () => data.markNotificationRead(item),
                     leading: CircleAvatar(
-                      backgroundColor: AppColors.tileNotifications.withValues(alpha: item.isRead ? 0.4 : 1),
-                      child: const Icon(Icons.campaign_outlined, color: AppColors.white, size: 20),
+                      backgroundColor: AppColors.tileNotifications.withValues(
+                        alpha: item.isRead ? 0.4 : 1,
+                      ),
+                      child: const Icon(
+                        Icons.campaign_outlined,
+                        color: AppColors.white,
+                        size: 20,
+                      ),
                     ),
-                    title: Text(item.title, style: TextStyle(fontWeight: item.isRead ? FontWeight.w500 : FontWeight.bold)),
+                    title: Text(
+                      item.title,
+                      style: TextStyle(
+                        fontWeight: item.isRead
+                            ? FontWeight.w500
+                            : FontWeight.bold,
+                      ),
+                    ),
                     subtitle: Text(item.message),
-                    trailing: Text(item.time, style: const TextStyle(fontSize: 11, color: AppColors.inkSoft)),
+                    trailing: Text(
+                      item.time,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: AppColors.inkSoft,
+                      ),
+                    ),
                     isThreeLine: true,
                   ),
                 );

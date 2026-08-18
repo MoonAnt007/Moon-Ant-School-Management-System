@@ -20,7 +20,9 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
   Widget build(BuildContext context) {
     final data = context.watch<AppDataProvider>();
     final records = data.todayAttendance;
-    final presentCount = records.where((r) => r.status == AttendanceStatus.present).length;
+    final presentCount = records
+        .where((r) => r.status == AttendanceStatus.present)
+        .length;
 
     return Scaffold(
       appBar: AppBar(
@@ -29,68 +31,114 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
           IconButton(icon: const Icon(Icons.more_vert), onPressed: () {}),
         ],
       ),
-      body: ResponsiveCenter(child: Column(
-        children: [
-          if (data.myInchargeClassrooms.isNotEmpty) _AttendanceReportPanel(inchargeClasses: data.myInchargeClassrooms),
-          Container(
-            width: double.infinity,
-            color: AppColors.brandYellowPale,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            child: Row(
-              children: const [
-                Expanded(child: Text('Students', style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.inkSoft))),
-                Text('Action', style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.inkSoft)),
-              ],
-            ),
-          ),
-          Expanded(
-            child: ListView.separated(
-              itemCount: records.length,
-              separatorBuilder: (_, _) => const Divider(height: 1),
-              itemBuilder: (context, i) {
-                final record = records[i];
-                final isPresent = record.status == AttendanceStatus.present;
-                return ListTile(
-                  leading: const CircleAvatar(backgroundColor: AppColors.fieldBorder, child: Icon(Icons.person, color: AppColors.white)),
-                  title: Text(record.student.name.toUpperCase(),
-                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13, letterSpacing: 0.2)),
-                  subtitle: Text('Reg No: ${record.student.regNo}', style: const TextStyle(fontSize: 12, color: AppColors.inkSoft)),
-                  trailing: GestureDetector(
-                    onTap: () => data.setAttendance(
-                      record,
-                      isPresent ? AttendanceStatus.absent : AttendanceStatus.present,
-                    ),
-                    child: Icon(
-                      isPresent ? Icons.check : Icons.close,
-                      color: isPresent ? AppColors.success : AppColors.danger,
-                      size: 26,
-                      weight: 700,
+      body: ResponsiveCenter(
+        child: Column(
+          children: [
+            if (data.myInchargeClassrooms.isNotEmpty)
+              _AttendanceReportPanel(
+                inchargeClasses: data.myInchargeClassrooms,
+              ),
+            Container(
+              width: double.infinity,
+              color: AppColors.brandYellowPale,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              child: Row(
+                children: const [
+                  Expanded(
+                    child: Text(
+                      'Students',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.inkSoft,
+                      ),
                     ),
                   ),
-                );
-              },
+                  Text(
+                    'Action',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.inkSoft,
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-          SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: () {
-                    data.submitAttendance();
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('Attendance saved: $presentCount/${records.length} present')),
+            Expanded(
+              child: RefreshIndicator(
+                onRefresh: () => runRefresh(context, data.refresh),
+                child: ListView.separated(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  itemCount: records.length,
+                  separatorBuilder: (_, _) => const Divider(height: 1),
+                  itemBuilder: (context, i) {
+                    final record = records[i];
+                    final isPresent = record.status == AttendanceStatus.present;
+                    return ListTile(
+                      leading: const CircleAvatar(
+                        backgroundColor: AppColors.fieldBorder,
+                        child: Icon(Icons.person, color: AppColors.white),
+                      ),
+                      title: Text(
+                        record.student.name.toUpperCase(),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 13,
+                          letterSpacing: 0.2,
+                        ),
+                      ),
+                      subtitle: Text(
+                        'Reg No: ${record.student.regNo}',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppColors.inkSoft,
+                        ),
+                      ),
+                      trailing: GestureDetector(
+                        onTap: () => data.setAttendance(
+                          record,
+                          isPresent
+                              ? AttendanceStatus.absent
+                              : AttendanceStatus.present,
+                        ),
+                        child: Icon(
+                          isPresent ? Icons.check : Icons.close,
+                          color: isPresent
+                              ? AppColors.success
+                              : AppColors.danger,
+                          size: 26,
+                          weight: 700,
+                        ),
+                      ),
                     );
                   },
-                  child: const Text('Take Attendance'),
                 ),
               ),
             ),
-          ),
-        ],
-      )),
+            SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: () {
+                      data.submitAttendance();
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            'Attendance saved: $presentCount/${records.length} present',
+                          ),
+                        ),
+                      );
+                    },
+                    child: const Text('Take Attendance'),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -120,14 +168,26 @@ class _AttendanceReportPanelState extends State<_AttendanceReportPanel> {
   bool _statusIsError = false;
 
   static const _monthNames = [
-    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec', //
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec', //
   ];
   static const _fullMonthNames = [
     'January', 'February', 'March', 'April', 'May', 'June', //
     'July', 'August', 'September', 'October', 'November', 'December',
   ];
 
-  String _fmt(DateTime d) => '${d.day.toString().padLeft(2, '0')}-${_monthNames[d.month - 1]}-${d.year}';
+  String _fmt(DateTime d) =>
+      '${d.day.toString().padLeft(2, '0')}-${_monthNames[d.month - 1]}-${d.year}';
 
   List<DateTime> get _recentMonths {
     final now = DateTime.now();
@@ -159,11 +219,15 @@ class _AttendanceReportPanelState extends State<_AttendanceReportPanel> {
     });
   }
 
-  String _sanitize(String s) => s.replaceAll(RegExp(r'[^a-zA-Z0-9-]+'), '_').replaceAll(RegExp(r'_+'), '_').replaceAll(RegExp(r'^_|_$'), '');
+  String _sanitize(String s) => s
+      .replaceAll(RegExp(r'[^a-zA-Z0-9-]+'), '_')
+      .replaceAll(RegExp(r'_+'), '_')
+      .replaceAll(RegExp(r'^_|_$'), '');
 
   String _buildFilename() {
     final classLabel = '${_selectedClass.name}-${_selectedClass.section}';
-    final isFullMonth = _from.day == 1 &&
+    final isFullMonth =
+        _from.day == 1 &&
         _to.year == _from.year &&
         _to.month == _from.month &&
         _to.day == DateTime(_from.year, _from.month + 1, 0).day;
@@ -228,27 +292,50 @@ class _AttendanceReportPanelState extends State<_AttendanceReportPanel> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Download Attendance PDF', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+          const Text(
+            'Download Attendance PDF',
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+          ),
           const SizedBox(height: 10),
           if (widget.inchargeClasses.length > 1) ...[
-            const Text('Select Class', style: TextStyle(fontSize: 12, color: AppColors.inkSoft)),
+            const Text(
+              'Select Class',
+              style: TextStyle(fontSize: 12, color: AppColors.inkSoft),
+            ),
             DropdownButtonFormField<ClassRow>(
               initialValue: _selectedClass,
               items: widget.inchargeClasses
-                  .map((c) => DropdownMenuItem(value: c, child: Text('${c.name} - ${c.section}')))
+                  .map(
+                    (c) => DropdownMenuItem(
+                      value: c,
+                      child: Text('${c.name} - ${c.section}'),
+                    ),
+                  )
                   .toList(),
-              onChanged: (v) => setState(() => _selectedClass = v ?? _selectedClass),
+              onChanged: (v) =>
+                  setState(() => _selectedClass = v ?? _selectedClass),
             ),
             const SizedBox(height: 10),
           ] else
-            Text('Class: ${_selectedClass.name} - ${_selectedClass.section}', style: const TextStyle(fontWeight: FontWeight.w600)),
+            Text(
+              'Class: ${_selectedClass.name} - ${_selectedClass.section}',
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
           const SizedBox(height: 10),
-          const Text('Quick Select Month', style: TextStyle(fontSize: 12, color: AppColors.inkSoft)),
+          const Text(
+            'Quick Select Month',
+            style: TextStyle(fontSize: 12, color: AppColors.inkSoft),
+          ),
           DropdownButtonFormField<DateTime>(
             initialValue: null,
             hint: const Text('Choose a month...'),
             items: _recentMonths
-                .map((m) => DropdownMenuItem(value: m, child: Text('${_fullMonthNames[m.month - 1]} ${m.year}')))
+                .map(
+                  (m) => DropdownMenuItem(
+                    value: m,
+                    child: Text('${_fullMonthNames[m.month - 1]} ${m.year}'),
+                  ),
+                )
                 .toList(),
             onChanged: (v) {
               if (v != null) _applyMonth(v);
@@ -276,7 +363,10 @@ class _AttendanceReportPanelState extends State<_AttendanceReportPanel> {
           SegmentedButton<_ReportMode>(
             segments: const [
               ButtonSegment(value: _ReportMode.summary, label: Text('Summary')),
-              ButtonSegment(value: _ReportMode.detailed, label: Text('Detailed')),
+              ButtonSegment(
+                value: _ReportMode.detailed,
+                label: Text('Detailed'),
+              ),
             ],
             selected: {_mode},
             onSelectionChanged: (s) => setState(() => _mode = s.first),
@@ -287,16 +377,29 @@ class _AttendanceReportPanelState extends State<_AttendanceReportPanel> {
             child: ElevatedButton.icon(
               onPressed: _isGenerating ? null : _download,
               icon: _isGenerating
-                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.white))
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: AppColors.white,
+                      ),
+                    )
                   : const Icon(Icons.picture_as_pdf_outlined),
-              label: Text(_isGenerating ? 'Generating PDF...' : 'Download Attendance PDF'),
+              label: Text(
+                _isGenerating ? 'Generating PDF...' : 'Download Attendance PDF',
+              ),
             ),
           ),
           if (_statusMessage != null) ...[
             const SizedBox(height: 8),
             Text(
               _statusMessage!,
-              style: TextStyle(fontSize: 12.5, color: _statusIsError ? AppColors.danger : AppColors.success, fontWeight: FontWeight.w600),
+              style: TextStyle(
+                fontSize: 12.5,
+                color: _statusIsError ? AppColors.danger : AppColors.success,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ],
         ],

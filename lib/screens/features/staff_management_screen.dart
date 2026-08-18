@@ -21,28 +21,41 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
   @override
   Widget build(BuildContext context) {
     final data = context.watch<AppDataProvider>();
-    final teachers = data.teachers.where((t) => t.name.toLowerCase().contains(_query.toLowerCase())).toList();
+    final teachers = data.teachers
+        .where((t) => t.name.toLowerCase().contains(_query.toLowerCase()))
+        .toList();
 
     return FeatureScaffold(
       title: 'Staff Management',
+      onRefresh: data.refresh,
       floatingActionButton: FloatingActionButton(
         backgroundColor: AppColors.tileStaff,
         onPressed: () => _showTeacherForm(context, data),
-        child: const Icon(Icons.person_add_alt_1_outlined, color: AppColors.white),
+        child: const Icon(
+          Icons.person_add_alt_1_outlined,
+          color: AppColors.white,
+        ),
       ),
       body: Column(
         children: [
           Padding(
             padding: const EdgeInsets.all(12),
             child: TextField(
-              decoration: const InputDecoration(hintText: 'Search staff...', prefixIcon: Icon(Icons.search)),
+              decoration: const InputDecoration(
+                hintText: 'Search staff...',
+                prefixIcon: Icon(Icons.search),
+              ),
               onChanged: (v) => setState(() => _query = v),
             ),
           ),
           Expanded(
             child: teachers.isEmpty
-                ? const EmptyState(icon: Icons.badge_outlined, message: 'No staff found.')
+                ? const RefreshableEmptyState(
+                    icon: Icons.badge_outlined,
+                    message: 'No staff found.',
+                  )
                 : ListView.separated(
+                    physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     itemCount: teachers.length,
                     separatorBuilder: (_, _) => const SizedBox(height: 8),
@@ -50,17 +63,34 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
                       final t = teachers[i];
                       return Card(
                         child: ListTile(
-                          onTap: () => _showTeacherForm(context, data, existing: t),
+                          onTap: () =>
+                              _showTeacherForm(context, data, existing: t),
                           leading: CircleAvatar(
                             backgroundColor: AppColors.tileStaff,
-                            child: Text(t.name.substring(0, 1), style: const TextStyle(color: AppColors.white, fontWeight: FontWeight.bold)),
+                            child: Text(
+                              t.name.substring(0, 1),
+                              style: const TextStyle(
+                                color: AppColors.white,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
                           ),
-                          title: Text(t.name, style: const TextStyle(fontWeight: FontWeight.bold)),
+                          title: Text(
+                            t.name,
+                            style: const TextStyle(fontWeight: FontWeight.bold),
+                          ),
                           subtitle: Text('${t.subject} • ${t.designation}'),
                           trailing: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
                             decoration: BoxDecoration(
-                              color: (t.classIncharge != null ? AppColors.success : AppColors.inkSoft).withValues(alpha: 0.12),
+                              color:
+                                  (t.classIncharge != null
+                                          ? AppColors.success
+                                          : AppColors.inkSoft)
+                                      .withValues(alpha: 0.12),
                               borderRadius: BorderRadius.circular(8),
                             ),
                             child: Text(
@@ -68,7 +98,9 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
                               style: TextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.bold,
-                                color: t.classIncharge != null ? AppColors.success : AppColors.inkSoft,
+                                color: t.classIncharge != null
+                                    ? AppColors.success
+                                    : AppColors.inkSoft,
                               ),
                             ),
                           ),
@@ -82,42 +114,83 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
     );
   }
 
-  void _showTeacherForm(BuildContext context, AppDataProvider data, {TeacherModel? existing}) {
+  void _showTeacherForm(
+    BuildContext context,
+    AppDataProvider data, {
+    TeacherModel? existing,
+  }) {
     final nameController = TextEditingController(text: existing?.name ?? '');
     final emailController = TextEditingController(text: existing?.email ?? '');
     final phoneController = TextEditingController(text: existing?.phone ?? '');
-    final subjectController = TextEditingController(text: existing?.subject ?? '');
-    final designationController = TextEditingController(text: existing?.designation ?? 'Teacher');
+    final subjectController = TextEditingController(
+      text: existing?.subject ?? '',
+    );
+    final designationController = TextEditingController(
+      text: existing?.designation ?? 'Teacher',
+    );
     String? selectedClass = existing?.classIncharge;
 
     showResponsiveFormSheet(
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, setSheetState) => Padding(
-          padding: EdgeInsets.only(left: 20, right: 20, top: 20, bottom: 20 + MediaQuery.of(context).viewInsets.bottom),
+          padding: EdgeInsets.only(
+            left: 20,
+            right: 20,
+            top: 20,
+            bottom: 20 + MediaQuery.of(context).viewInsets.bottom,
+          ),
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(existing == null ? 'Add Staff' : 'Edit Staff', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+                Text(
+                  existing == null ? 'Add Staff' : 'Edit Staff',
+                  style: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
                 const SizedBox(height: 16),
-                TextField(controller: nameController, decoration: const InputDecoration(hintText: 'Full name')),
+                TextField(
+                  controller: nameController,
+                  decoration: const InputDecoration(hintText: 'Full name'),
+                ),
                 const SizedBox(height: 10),
-                TextField(controller: emailController, decoration: const InputDecoration(hintText: 'Email')),
+                TextField(
+                  controller: emailController,
+                  decoration: const InputDecoration(hintText: 'Email'),
+                ),
                 const SizedBox(height: 10),
-                TextField(controller: phoneController, keyboardType: TextInputType.phone, decoration: const InputDecoration(hintText: 'Phone')),
+                TextField(
+                  controller: phoneController,
+                  keyboardType: TextInputType.phone,
+                  decoration: const InputDecoration(hintText: 'Phone'),
+                ),
                 const SizedBox(height: 10),
-                TextField(controller: subjectController, decoration: const InputDecoration(hintText: 'Subject')),
+                TextField(
+                  controller: subjectController,
+                  decoration: const InputDecoration(hintText: 'Subject'),
+                ),
                 const SizedBox(height: 10),
-                TextField(controller: designationController, decoration: const InputDecoration(hintText: 'Designation')),
+                TextField(
+                  controller: designationController,
+                  decoration: const InputDecoration(hintText: 'Designation'),
+                ),
                 const SizedBox(height: 10),
                 DropdownButtonFormField<String?>(
                   initialValue: selectedClass,
                   decoration: const InputDecoration(hintText: 'Class Incharge'),
                   items: [
-                    const DropdownMenuItem<String?>(value: null, child: Text('None')),
-                    ...data.classSections.map((c) => DropdownMenuItem<String?>(value: c, child: Text(c))),
+                    const DropdownMenuItem<String?>(
+                      value: null,
+                      child: Text('None'),
+                    ),
+                    ...data.classSections.map(
+                      (c) =>
+                          DropdownMenuItem<String?>(value: c, child: Text(c)),
+                    ),
                     const DropdownMenuItem<String?>(
                       value: _createNewClassValue,
                       child: Text('+ Create new classroom...'),
@@ -125,7 +198,12 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
                   ],
                   onChanged: (v) {
                     if (v == _createNewClassValue) {
-                      _promptCreateClassroom(context, data, (section) => setSheetState(() => selectedClass = section));
+                      _promptCreateClassroom(
+                        context,
+                        data,
+                        (section) =>
+                            setSheetState(() => selectedClass = section),
+                      );
                     } else {
                       setSheetState(() => selectedClass = v);
                     }
@@ -142,8 +220,14 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
                     if (existing != null)
                       Expanded(
                         child: OutlinedButton(
-                          style: OutlinedButton.styleFrom(foregroundColor: AppColors.danger, side: const BorderSide(color: AppColors.danger)),
-                          onPressed: () => runFormSubmit(context, () => data.deleteTeacher(existing)),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppColors.danger,
+                            side: const BorderSide(color: AppColors.danger),
+                          ),
+                          onPressed: () => runFormSubmit(
+                            context,
+                            () => data.deleteTeacher(existing),
+                          ),
                           child: const Text('Delete'),
                         ),
                       ),
@@ -151,7 +235,9 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
                     Expanded(
                       child: ElevatedButton(
                         onPressed: () async {
-                          if (nameController.text.trim().isEmpty || phoneController.text.trim().isEmpty) return;
+                          if (nameController.text.trim().isEmpty ||
+                              phoneController.text.trim().isEmpty)
+                            return;
                           if (existing != null) {
                             existing
                               ..name = nameController.text.trim()
@@ -160,18 +246,24 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
                               ..subject = subjectController.text.trim()
                               ..designation = designationController.text.trim()
                               ..classIncharge = selectedClass;
-                            await runFormSubmit(context, () => data.saveTeacherEdits(existing));
+                            await runFormSubmit(
+                              context,
+                              () => data.saveTeacherEdits(existing),
+                            );
                           } else {
                             try {
-                              final temporaryPassword = await data.addTeacher(TeacherModel(
-                                id: '',
-                                name: nameController.text.trim(),
-                                email: emailController.text.trim(),
-                                phone: phoneController.text.trim(),
-                                subject: subjectController.text.trim(),
-                                designation: designationController.text.trim(),
-                                classIncharge: selectedClass,
-                              ));
+                              final temporaryPassword = await data.addTeacher(
+                                TeacherModel(
+                                  id: '',
+                                  name: nameController.text.trim(),
+                                  email: emailController.text.trim(),
+                                  phone: phoneController.text.trim(),
+                                  subject: subjectController.text.trim(),
+                                  designation: designationController.text
+                                      .trim(),
+                                  classIncharge: selectedClass,
+                                ),
+                              );
                               if (!context.mounted) return;
                               Navigator.pop(context);
                               showDialog(
@@ -184,7 +276,10 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
                                     'Share this with the teacher — they should change it after their first login.',
                                   ),
                                   actions: [
-                                    TextButton(onPressed: () => Navigator.pop(context), child: const Text('Done')),
+                                    TextButton(
+                                      onPressed: () => Navigator.pop(context),
+                                      child: const Text('Done'),
+                                    ),
                                   ],
                                 ),
                               );
@@ -210,7 +305,11 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
     );
   }
 
-  Future<void> _promptCreateClassroom(BuildContext context, AppDataProvider data, void Function(String section) onCreated) async {
+  Future<void> _promptCreateClassroom(
+    BuildContext context,
+    AppDataProvider data,
+    void Function(String section) onCreated,
+  ) async {
     final nameController = TextEditingController();
     final sectionController = TextEditingController();
 
@@ -224,17 +323,27 @@ class _StaffManagementScreenState extends State<StaffManagementScreen> {
             TextField(
               controller: nameController,
               autofocus: true,
-              decoration: const InputDecoration(hintText: 'Class name (e.g. Class 6)'),
+              decoration: const InputDecoration(
+                hintText: 'Class name (e.g. Class 6)',
+              ),
             ),
             const SizedBox(height: 10),
-            TextField(controller: sectionController, decoration: const InputDecoration(hintText: 'Section (e.g. A)')),
+            TextField(
+              controller: sectionController,
+              decoration: const InputDecoration(hintText: 'Section (e.g. A)'),
+            ),
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
           ElevatedButton(
             onPressed: () {
-              if (nameController.text.trim().isEmpty || sectionController.text.trim().isEmpty) return;
+              if (nameController.text.trim().isEmpty ||
+                  sectionController.text.trim().isEmpty)
+                return;
               Navigator.pop(context, true);
             },
             child: const Text('Create'),

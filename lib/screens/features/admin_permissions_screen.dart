@@ -23,9 +23,14 @@ class AdminPermissionsScreen extends StatelessWidget {
     return FeatureScaffold(
       title: 'Admin Permissions',
       maxContentWidth: 720,
+      onRefresh: data.refreshAdmins,
       body: data.admins.isEmpty
-          ? const EmptyState(icon: Icons.lock_outline, message: 'No admins to configure yet.')
+          ? const RefreshableEmptyState(
+              icon: Icons.lock_outline,
+              message: 'No admins to configure yet.',
+            )
           : ListView.separated(
+              physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.all(12),
               itemCount: data.admins.length,
               separatorBuilder: (_, _) => const SizedBox(height: 8),
@@ -33,12 +38,17 @@ class AdminPermissionsScreen extends StatelessWidget {
                 final a = data.admins[i];
                 return Card(
                   child: ListTile(
-                    title: Text(a.name, style: const TextStyle(fontWeight: FontWeight.bold)),
+                    title: Text(
+                      a.name,
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
                     subtitle: Text(a.schoolName),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () => Navigator.push(
                       context,
-                      MaterialPageRoute(builder: (_) => AdminPermissionsEditor(adminId: a.id)),
+                      MaterialPageRoute(
+                        builder: (_) => AdminPermissionsEditor(adminId: a.id),
+                      ),
                     ),
                   ),
                 );
@@ -76,7 +86,10 @@ class _AdminPermissionsEditorState extends State<AdminPermissionsEditor> {
 
   static String _labelFor(String key) {
     final part = key.split('.').last;
-    final withSpaces = part.replaceAllMapped(RegExp('([a-z])([A-Z])'), (m) => '${m[1]} ${m[2]}');
+    final withSpaces = part.replaceAllMapped(
+      RegExp('([a-z])([A-Z])'),
+      (m) => '${m[1]} ${m[2]}',
+    );
     return withSpaces[0].toUpperCase() + withSpaces.substring(1);
   }
 
@@ -87,7 +100,10 @@ class _AdminPermissionsEditorState extends State<AdminPermissionsEditor> {
     final admin = matches.isEmpty ? null : matches.first;
 
     if (admin == null) {
-      return const FeatureScaffold(title: 'Admin Permissions', body: EmptyState(icon: Icons.lock_outline, message: 'Admin not found.'));
+      return const FeatureScaffold(
+        title: 'Admin Permissions',
+        body: EmptyState(icon: Icons.lock_outline, message: 'Admin not found.'),
+      );
     }
     _ensureInitialized(admin);
 
@@ -98,7 +114,14 @@ class _AdminPermissionsEditorState extends State<AdminPermissionsEditor> {
         padding: const EdgeInsets.all(14),
         children: [
           for (final group in kAdminPermissionGroups.entries) ...[
-            Text(group.key, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppColors.ink)),
+            Text(
+              group.key,
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.bold,
+                color: AppColors.ink,
+              ),
+            ),
             Card(
               child: Column(
                 children: [
@@ -119,7 +142,10 @@ class _AdminPermissionsEditorState extends State<AdminPermissionsEditor> {
               Expanded(
                 child: OutlinedButton(
                   onPressed: () async {
-                    await runFormSubmit(context, () => data.setAdminPermissions(admin.id, null));
+                    await runFormSubmit(
+                      context,
+                      () => data.setAdminPermissions(admin.id, null),
+                    );
                     setState(() => _initialized = false);
                   },
                   child: const Text('Grant All (Reset)'),
@@ -128,7 +154,10 @@ class _AdminPermissionsEditorState extends State<AdminPermissionsEditor> {
               const SizedBox(width: 12),
               Expanded(
                 child: ElevatedButton(
-                  onPressed: () => runFormSubmit(context, () => data.setAdminPermissions(admin.id, Map.of(_values))),
+                  onPressed: () => runFormSubmit(
+                    context,
+                    () => data.setAdminPermissions(admin.id, Map.of(_values)),
+                  ),
                   child: const Text('Save'),
                 ),
               ),

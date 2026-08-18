@@ -29,9 +29,11 @@ class ClassListScreen extends StatelessWidget {
 
     return FeatureScaffold(
       title: title,
+      onRefresh: data.refresh,
       body: classSections.isEmpty
-          ? EmptyState(icon: icon, message: 'No classes found.')
+          ? RefreshableEmptyState(icon: icon, message: 'No classes found.')
           : ListView.separated(
+              physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.all(12),
               itemCount: classSections.length,
               separatorBuilder: (_, _) => const SizedBox(height: 8),
@@ -41,14 +43,35 @@ class ClassListScreen extends StatelessWidget {
                 final studentCount = data.studentsIn(section).length;
                 return Card(
                   child: ListTile(
-                    leading: CircleAvatar(backgroundColor: color, child: Icon(icon, color: AppColors.white, size: 20)),
-                    title: Text(section, style: const TextStyle(fontWeight: FontWeight.bold)),
-                    subtitle: Text(
-                      incharge != null ? 'Incharge: ${incharge.name}' : 'No incharge assigned',
-                      style: TextStyle(color: incharge != null ? AppColors.inkSoft : AppColors.danger),
+                    leading: CircleAvatar(
+                      backgroundColor: color,
+                      child: Icon(icon, color: AppColors.white, size: 20),
                     ),
-                    trailing: Text('$studentCount students', style: const TextStyle(fontSize: 11, color: AppColors.inkSoft)),
-                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => detailBuilder(section))),
+                    title: Text(
+                      section,
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    subtitle: Text(
+                      incharge != null
+                          ? 'Incharge: ${incharge.name}'
+                          : 'No incharge assigned',
+                      style: TextStyle(
+                        color: incharge != null
+                            ? AppColors.inkSoft
+                            : AppColors.danger,
+                      ),
+                    ),
+                    trailing: Text(
+                      '$studentCount students',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: AppColors.inkSoft,
+                      ),
+                    ),
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => detailBuilder(section)),
+                    ),
                   ),
                 );
               },

@@ -15,7 +15,9 @@ class OnlineTestScreen extends StatelessWidget {
 
     return FeatureScaffold(
       title: 'Online Test',
+      onRefresh: data.refresh,
       body: ListView.separated(
+        physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(12),
         itemCount: tests.length,
         separatorBuilder: (_, _) => const SizedBox(height: 8),
@@ -29,11 +31,23 @@ class OnlineTestScreen extends StatelessWidget {
                 children: [
                   Row(
                     children: [
-                      Expanded(child: Text(test.title, style: const TextStyle(fontWeight: FontWeight.bold))),
+                      Expanded(
+                        child: Text(
+                          test.title,
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                      ),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
                         decoration: BoxDecoration(
-                          color: (test.isCompleted ? AppColors.success : AppColors.brandYellowDark).withValues(alpha: 0.15),
+                          color:
+                              (test.isCompleted
+                                      ? AppColors.success
+                                      : AppColors.brandYellowDark)
+                                  .withValues(alpha: 0.15),
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Text(
@@ -41,24 +55,39 @@ class OnlineTestScreen extends StatelessWidget {
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.bold,
-                            color: test.isCompleted ? AppColors.success : AppColors.brandYellowDark,
+                            color: test.isCompleted
+                                ? AppColors.success
+                                : AppColors.brandYellowDark,
                           ),
                         ),
                       ),
                     ],
                   ),
                   const SizedBox(height: 6),
-                  Text('${test.subject} • ${test.date} • ${test.durationMinutes} mins • ${test.totalMarks} marks',
-                      style: const TextStyle(fontSize: 12, color: AppColors.inkSoft)),
+                  Text(
+                    '${test.subject} • ${test.date} • ${test.durationMinutes} mins • ${test.totalMarks} marks',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppColors.inkSoft,
+                    ),
+                  ),
                   const SizedBox(height: 10),
                   if (test.isCompleted)
-                    Text('Score: ${test.scoreObtained}/${test.totalMarks}',
-                        style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.tileOnlineTest))
+                    Text(
+                      'Score: ${test.scoreObtained}/${test.totalMarks}',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.tileOnlineTest,
+                      ),
+                    )
                   else
                     SizedBox(
                       width: double.infinity,
                       child: ElevatedButton(
-                        style: ElevatedButton.styleFrom(backgroundColor: AppColors.tileOnlineTest, foregroundColor: AppColors.white),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.tileOnlineTest,
+                          foregroundColor: AppColors.white,
+                        ),
                         onPressed: () => _startTest(context, data, test),
                         child: const Text('Start Test'),
                       ),
@@ -72,19 +101,30 @@ class OnlineTestScreen extends StatelessWidget {
     );
   }
 
-  void _startTest(BuildContext context, AppDataProvider data, OnlineTestItem test) {
+  void _startTest(
+    BuildContext context,
+    AppDataProvider data,
+    OnlineTestItem test,
+  ) {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(test.title),
-        content: Text('This is a mock test screen. Submit to record a sample score out of ${test.totalMarks}.'),
+        content: Text(
+          'This is a mock test screen. Submit to record a sample score out of ${test.totalMarks}.',
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
           ElevatedButton(
             onPressed: () {
               data.submitOnlineTestScore(test, (test.totalMarks * 0.8).round());
               Navigator.pop(context);
-              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Test submitted!')));
+              ScaffoldMessenger.of(
+                context,
+              ).showSnackBar(const SnackBar(content: Text('Test submitted!')));
             },
             child: const Text('Submit'),
           ),

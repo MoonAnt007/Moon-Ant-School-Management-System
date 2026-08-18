@@ -10,13 +10,19 @@ class ChatListScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final threads = context.watch<AppDataProvider>().chatThreads;
+    final data = context.watch<AppDataProvider>();
+    final threads = data.chatThreads;
 
     return FeatureScaffold(
       title: 'Chats',
+      onRefresh: data.refresh,
       body: threads.isEmpty
-          ? const EmptyState(icon: Icons.chat_bubble_outline, message: 'No conversations yet.')
+          ? const RefreshableEmptyState(
+              icon: Icons.chat_bubble_outline,
+              message: 'No conversations yet.',
+            )
           : ListView.separated(
+              physics: const AlwaysScrollableScrollPhysics(),
               itemCount: threads.length,
               separatorBuilder: (_, _) => const Divider(height: 1),
               itemBuilder: (context, i) {
@@ -25,18 +31,32 @@ class ChatListScreen extends StatelessWidget {
                 return ListTile(
                   leading: CircleAvatar(
                     backgroundColor: AppColors.tileChat,
-                    child: Text(thread.name.substring(0, 1), style: const TextStyle(color: AppColors.white)),
+                    child: Text(
+                      thread.name.substring(0, 1),
+                      style: const TextStyle(color: AppColors.white),
+                    ),
                   ),
-                  title: Text(thread.name, style: const TextStyle(fontWeight: FontWeight.bold)),
+                  title: Text(
+                    thread.name,
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
                   subtitle: Text(
                     last?.text ?? 'No messages yet',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  trailing: Text(last?.time ?? '', style: const TextStyle(fontSize: 11, color: AppColors.inkSoft)),
+                  trailing: Text(
+                    last?.time ?? '',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: AppColors.inkSoft,
+                    ),
+                  ),
                   onTap: () => Navigator.push(
                     context,
-                    MaterialPageRoute(builder: (_) => ChatScreen(thread: thread)),
+                    MaterialPageRoute(
+                      builder: (_) => ChatScreen(thread: thread),
+                    ),
                   ),
                 );
               },

@@ -48,7 +48,12 @@ class ResponsiveCenter extends StatelessWidget {
 
 /// Column count for grid layouts (dashboard tiles, card grids), scaling with
 /// available width instead of a fixed phone-sized count.
-int responsiveGridColumns(BuildContext context, {int mobile = 3, int tablet = 4, int desktop = 6}) {
+int responsiveGridColumns(
+  BuildContext context, {
+  int mobile = 3,
+  int tablet = 4,
+  int desktop = 6,
+}) {
   return switch (context.screenSize) {
     ScreenSize.desktop => desktop,
     ScreenSize.tablet => tablet,
@@ -65,7 +70,9 @@ Future<T?> showResponsiveFormSheet<T>({
   return showModalBottomSheet<T>(
     context: context,
     isScrollControlled: true,
-    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+    ),
     constraints: const BoxConstraints(maxWidth: 480),
     builder: builder,
   );
@@ -76,6 +83,36 @@ Future<T?> showResponsiveFormSheet<T>({
 /// On failure the sheet stays open and the error is surfaced in a SnackBar —
 /// without this, a rejected write (e.g. an RLS policy denial) looks identical
 /// to a successful save because nothing else reports it.
+/// Runs a pull-to-refresh [action] (a provider's `refresh()`/granular
+/// `refreshX()` call), turning any failure into a friendly SnackBar instead
+/// of letting it surface as a raw exception through RefreshIndicator. Never
+/// clears existing data itself — each provider only overwrites a field after
+/// its own fetch succeeds, so a failed refresh leaves stale data visible
+/// rather than blanking the screen.
+Future<void> runRefresh(
+  BuildContext context,
+  Future<void> Function() action,
+) async {
+  try {
+    await action();
+  } catch (e) {
+    if (!context.mounted) return;
+    final text = e.toString();
+    final isNetworkError =
+        text.contains('SocketException') ||
+        text.toLowerCase().contains('failed host lookup');
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          isNetworkError
+              ? 'No internet connection. Unable to refresh data.'
+              : 'Unable to refresh data. Please check your connection and try again.',
+        ),
+      ),
+    );
+  }
+}
+
 Future<void> runFormSubmit(
   BuildContext context,
   Future<void> Function() action, {
@@ -84,15 +121,18 @@ Future<void> runFormSubmit(
   try {
     await action();
     if (context.mounted) {
-      final messenger = successMessage != null ? ScaffoldMessenger.of(context) : null;
+      final messenger = successMessage != null
+          ? ScaffoldMessenger.of(context)
+          : null;
       Navigator.pop(context);
-      if (messenger != null) messenger.showSnackBar(SnackBar(content: Text(successMessage!)));
+      if (messenger != null)
+        messenger.showSnackBar(SnackBar(content: Text(successMessage!)));
     }
   } catch (e) {
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not save: $e')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Could not save: $e')));
     }
   }
 }

@@ -18,6 +18,7 @@ class HomeworkScreen extends StatelessWidget {
 
     return FeatureScaffold(
       title: 'Homework',
+      onRefresh: data.refresh,
       floatingActionButton: isTeacher
           ? FloatingActionButton(
               backgroundColor: AppColors.tileHomework,
@@ -26,8 +27,12 @@ class HomeworkScreen extends StatelessWidget {
             )
           : null,
       body: items.isEmpty
-          ? const EmptyState(icon: Icons.menu_book_outlined, message: 'No homework assigned yet.')
+          ? const RefreshableEmptyState(
+              icon: Icons.menu_book_outlined,
+              message: 'No homework assigned yet.',
+            )
           : ListView.separated(
+              physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.all(12),
               itemCount: items.length,
               separatorBuilder: (_, _) => const SizedBox(height: 8),
@@ -37,9 +42,16 @@ class HomeworkScreen extends StatelessWidget {
                   child: ListTile(
                     leading: CircleAvatar(
                       backgroundColor: AppColors.tileHomework,
-                      child: const Icon(Icons.menu_book_outlined, color: AppColors.white, size: 18),
+                      child: const Icon(
+                        Icons.menu_book_outlined,
+                        color: AppColors.white,
+                        size: 18,
+                      ),
                     ),
-                    title: Text('${item.subject} • ${item.className}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                    title: Text(
+                      '${item.subject} • ${item.className}',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
                     subtitle: Text('${item.date}\n${item.description}'),
                     isThreeLine: true,
                     trailing: isTeacher
@@ -65,30 +77,60 @@ class HomeworkScreen extends StatelessWidget {
     showResponsiveFormSheet(
       context: context,
       builder: (context) => Padding(
-        padding: EdgeInsets.only(left: 20, right: 20, top: 20, bottom: 20 + MediaQuery.of(context).viewInsets.bottom),
+        padding: EdgeInsets.only(
+          left: 20,
+          right: 20,
+          top: 20,
+          bottom: 20 + MediaQuery.of(context).viewInsets.bottom,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Upload Homework', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+            const Text(
+              'Upload Homework',
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+            ),
             const SizedBox(height: 16),
-            TextField(controller: subjectController, decoration: const InputDecoration(hintText: 'Subject')),
+            TextField(
+              controller: subjectController,
+              decoration: const InputDecoration(hintText: 'Subject'),
+            ),
             const SizedBox(height: 10),
-            TextField(controller: classController, decoration: const InputDecoration(hintText: 'Class & Section')),
+            TextField(
+              controller: classController,
+              decoration: const InputDecoration(hintText: 'Class & Section'),
+            ),
             const SizedBox(height: 10),
-            TextField(controller: dateController, decoration: const InputDecoration(hintText: 'Date (YYYY-MM-DD)')),
+            TextField(
+              controller: dateController,
+              decoration: const InputDecoration(hintText: 'Date (YYYY-MM-DD)'),
+            ),
             const SizedBox(height: 10),
-            TextField(controller: descController, maxLines: 3, decoration: const InputDecoration(hintText: 'Description')),
+            TextField(
+              controller: descController,
+              maxLines: 3,
+              decoration: const InputDecoration(hintText: 'Description'),
+            ),
             const SizedBox(height: 16),
             ElevatedButton(
               onPressed: () {
-                if (subjectController.text.isEmpty || descController.text.isEmpty) return;
-                runFormSubmit(context, () => data.addHomework(HomeworkItem(
-                  subject: subjectController.text,
-                  className: classController.text,
-                  date: dateController.text.isEmpty ? 'Today' : dateController.text,
-                  description: descController.text,
-                )));
+                if (subjectController.text.isEmpty ||
+                    descController.text.isEmpty)
+                  return;
+                runFormSubmit(
+                  context,
+                  () => data.addHomework(
+                    HomeworkItem(
+                      subject: subjectController.text,
+                      className: classController.text,
+                      date: dateController.text.isEmpty
+                          ? 'Today'
+                          : dateController.text,
+                      description: descController.text,
+                    ),
+                  ),
+                );
               },
               child: const Text('Save'),
             ),

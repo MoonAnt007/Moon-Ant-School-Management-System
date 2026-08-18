@@ -59,9 +59,11 @@ class AppDataProvider extends ChangeNotifier {
 
   StudentModel get primaryStudent => students.first;
 
-  List<TimetableSlot> timetableFor(String classSection) => _timetables[classSection] ?? const [];
+  List<TimetableSlot> timetableFor(String classSection) =>
+      _timetables[classSection] ?? const [];
 
-  int get unreadNotificationCount => notifications.where((n) => !n.isRead).length;
+  int get unreadNotificationCount =>
+      notifications.where((n) => !n.isRead).length;
 
   /// Distinct "Class - Section" combinations, in first-seen order. Includes
   /// every classroom on record — not just ones with students already
@@ -86,10 +88,12 @@ class AppDataProvider extends ChangeNotifier {
   /// [_myInchargeClass] (which several other flows key off and only ever
   /// keeps the last match), this supports a teacher having more than one
   /// incharge class, for the attendance PDF report's class picker.
-  List<ClassRow> get myInchargeClassrooms => _classes.where((c) => c.inchargeTeacherId == _myProfileId).toList();
+  List<ClassRow> get myInchargeClassrooms =>
+      _classes.where((c) => c.inchargeTeacherId == _myProfileId).toList();
 
-  List<StudentModel> studentsIn(String classSection) =>
-      students.where((s) => '${s.className} - ${s.section}' == classSection).toList();
+  List<StudentModel> studentsIn(String classSection) => students
+      .where((s) => '${s.className} - ${s.section}' == classSection)
+      .toList();
 
   TeacherModel? inchargeOf(String classSection) {
     for (final t in teachers) {
@@ -111,11 +115,29 @@ class AppDataProvider extends ChangeNotifier {
     _myProfileId = profile['id'] as String;
     _myRole = UserRole.values.byName(profile['role'] as String);
 
+    await _loadAll();
+
+    isLoading = false;
+    notifyListeners();
+  }
+
+  /// Re-fetches everything [initialize] does, without touching [isLoading] —
+  /// used for pull-to-refresh, which must never trigger the full-screen
+  /// loading state. Row Level Security/backend authorization does the actual
+  /// scoping, same as on first load, so a refresh can never surface data the
+  /// signed-in user isn't allowed to see.
+  Future<void> refresh() async {
+    await _loadAll();
+    notifyListeners();
+  }
+
+  Future<void> _loadAll() async {
     await _refreshClassAndSubjectCaches();
 
     students = await _roster.fetchStudents(_classesById);
     teachers = await _roster.fetchTeachers(_subjectNamesById, _classes);
 
+    _myInchargeClass = null;
     for (final c in _classes) {
       if (c.inchargeTeacherId == _myProfileId) _myInchargeClass = c;
     }
@@ -124,8 +146,12 @@ class AppDataProvider extends ChangeNotifier {
     newsEvents = await _content.fetchNewsEvents();
     calendarEvents = await _content.fetchCalendarEvents();
     notifications = await _notificationsRepo.fetchNotifications(_myProfileId);
-    leaveRequests = await _leaveRepo.fetchLeaveRequests({for (final s in students) s.id: s.name});
-    remarks = await _academics.fetchRemarks({for (final s in students) s.id: s.name});
+    leaveRequests = await _leaveRepo.fetchLeaveRequests({
+      for (final s in students) s.id: s.name,
+    });
+    remarks = await _academics.fetchRemarks({
+      for (final s in students) s.id: s.name,
+    });
     chatThreads = await _chatRepo.fetchThreads(_myProfileId);
 
     homework = await _academics.fetchHomework(
@@ -150,10 +176,14 @@ class AppDataProvider extends ChangeNotifier {
         fees = await _feesRepo.fetchFees(primaryStudent.id);
       }
       if (_myRole == UserRole.parent) {
-        transportInfo = await _transportRepo.fetchTransportFor(primaryStudent.id);
+        transportInfo = await _transportRepo.fetchTransportFor(
+          primaryStudent.id,
+        );
       }
-      final myClassSection = '${primaryStudent.className} - ${primaryStudent.section}';
-      final onlineTestClassId = _myInchargeClass?.id ?? _classIdBySection[myClassSection];
+      final myClassSection =
+          '${primaryStudent.className} - ${primaryStudent.section}';
+      final onlineTestClassId =
+          _myInchargeClass?.id ?? _classIdBySection[myClassSection];
       if (onlineTestClassId != null) {
         onlineTests = await _academics.fetchOnlineTests(
           onlineTestClassId,
@@ -169,9 +199,6 @@ class AppDataProvider extends ChangeNotifier {
         _myInchargeClass!.id,
       );
     }
-
-    isLoading = false;
-    notifyListeners();
   }
 
   Future<void> _refreshClassAndSubjectCaches() async {
@@ -220,25 +247,47 @@ class AppDataProvider extends ChangeNotifier {
     final newValue = !item.isCompleted;
     item.isCompleted = newValue;
     notifyListeners();
-    await _academics.setHomeworkCompletion(item.id!, primaryStudent.id, newValue);
+    await _academics.setHomeworkCompletion(
+      item.id!,
+      primaryStudent.id,
+      newValue,
+    );
   }
 
   Future<void> addHomework(HomeworkItem item) async {
-    final classRow = await _roster.resolveOrCreateClass(item.className, schoolId: _schoolId, academicYear: _academicYear);
-    final subjectId = await _roster.resolveOrCreateSubject(item.subject, schoolId: _schoolId);
+    final classRow = await _roster.resolveOrCreateClass(
+      item.className,
+      schoolId: _schoolId,
+      academicYear: _academicYear,
+    );
+    final subjectId = await _roster.resolveOrCreateSubject(
+      item.subject,
+      schoolId: _schoolId,
+    );
     await _refreshClassAndSubjectCaches();
-    final created = await _academics.addHomework(item, classId: classRow.id, subjectId: subjectId, assignedBy: _myProfileId);
+    final created = await _academics.addHomework(
+      item,
+      classId: classRow.id,
+      subjectId: subjectId,
+      assignedBy: _myProfileId,
+    );
     homework.insert(0, created);
     notifyListeners();
   }
 
   Future<void> submitLeaveRequest(LeaveRequest request) async {
-    final created = await _leaveRepo.submitLeaveRequest(request, requestedBy: _myProfileId);
+    final created = await _leaveRepo.submitLeaveRequest(
+      request,
+      requestedBy: _myProfileId,
+    );
     leaveRequests.insert(0, created);
     notifyListeners();
   }
 
-  Future<void> updateLeaveStatus(LeaveRequest request, LeaveStatus status) async {
+  Future<void> updateLeaveStatus(
+    LeaveRequest request,
+    LeaveStatus status,
+  ) async {
     await _leaveRepo.reviewLeaveRequest(request.id!, status);
     request.status = status;
     notifyListeners();
@@ -257,12 +306,20 @@ class AppDataProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> setAttendance(AttendanceRecord record, AttendanceStatus status) async {
+  Future<void> setAttendance(
+    AttendanceRecord record,
+    AttendanceStatus status,
+  ) async {
     record.status = status;
     notifyListeners();
     final classId = _myInchargeClass?.id;
     if (classId == null) return;
-    await _academics.setAttendance(record.student.id, classId, status, _myProfileId);
+    await _academics.setAttendance(
+      record.student.id,
+      classId,
+      status,
+      _myProfileId,
+    );
   }
 
   void submitAttendance() {
@@ -278,7 +335,12 @@ class AppDataProvider extends ChangeNotifier {
     required DateTime to,
     required String mode,
   }) {
-    return _academics.downloadAttendanceReport(classId: classId, from: from, to: to, mode: mode);
+    return _academics.downloadAttendanceReport(
+      classId: classId,
+      from: from,
+      to: to,
+      mode: mode,
+    );
   }
 
   Future<void> submitOnlineTestScore(OnlineTestItem test, int score) async {
@@ -306,13 +368,24 @@ class AppDataProvider extends ChangeNotifier {
   /// Creates a real login account for the new teacher; returns the temporary
   /// password to show the admin so they can hand it to the teacher.
   Future<String> addTeacher(TeacherModel teacher) async {
-    final subjectId = await _roster.resolveOrCreateSubject(teacher.subject, schoolId: _schoolId);
+    final subjectId = await _roster.resolveOrCreateSubject(
+      teacher.subject,
+      schoolId: _schoolId,
+    );
     final classIds = <String>[];
     if (teacher.classIncharge != null) {
-      final classRow = await _roster.resolveOrCreateClass(teacher.classIncharge!, schoolId: _schoolId, academicYear: _academicYear);
+      final classRow = await _roster.resolveOrCreateClass(
+        teacher.classIncharge!,
+        schoolId: _schoolId,
+        academicYear: _academicYear,
+      );
       classIds.add(classRow.id);
     }
-    final result = await _roster.provisionTeacher(teacher, subjectId: subjectId, classIds: classIds);
+    final result = await _roster.provisionTeacher(
+      teacher,
+      subjectId: subjectId,
+      classIds: classIds,
+    );
     if (teacher.classIncharge != null) {
       await _applyClassIncharge(result.teacher.id, teacher.classIncharge);
     }
@@ -325,12 +398,23 @@ class AppDataProvider extends ChangeNotifier {
   /// Creates a real login account for [student]'s parent; returns the
   /// temporary password to show whoever created it (their own incharge
   /// teacher, or an admin) so it can be handed to the parent.
-  Future<String> addParentAccount(StudentModel student, {required String name, required String phone}) {
-    return _roster.provisionParent(studentId: student.id, name: name, phone: phone);
+  Future<String> addParentAccount(
+    StudentModel student, {
+    required String name,
+    required String phone,
+  }) {
+    return _roster.provisionParent(
+      studentId: student.id,
+      name: name,
+      phone: phone,
+    );
   }
 
   Future<void> saveTeacherEdits(TeacherModel teacher) async {
-    final subjectId = await _roster.resolveOrCreateSubject(teacher.subject, schoolId: _schoolId);
+    final subjectId = await _roster.resolveOrCreateSubject(
+      teacher.subject,
+      schoolId: _schoolId,
+    );
     await _roster.updateTeacher(teacher, subjectId: subjectId);
     await _applyClassIncharge(teacher.id, teacher.classIncharge);
     await _refreshClassAndSubjectCaches();
@@ -344,7 +428,10 @@ class AppDataProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> assignClassIncharge(TeacherModel teacher, String? classSection) async {
+  Future<void> assignClassIncharge(
+    TeacherModel teacher,
+    String? classSection,
+  ) async {
     await _applyClassIncharge(teacher.id, classSection);
     await _refreshClassAndSubjectCaches();
     teachers = await _roster.fetchTeachers(_subjectNamesById, _classes);
@@ -354,27 +441,47 @@ class AppDataProvider extends ChangeNotifier {
   /// A class has one incharge, and (by this app's convention) a teacher is
   /// incharge of at most one class — clears whichever end previously held
   /// the relationship before assigning the new one.
-  Future<void> _applyClassIncharge(String teacherId, String? classSection) async {
+  Future<void> _applyClassIncharge(
+    String teacherId,
+    String? classSection,
+  ) async {
     for (final c in _classes) {
       if (c.inchargeTeacherId == teacherId && c.classSection != classSection) {
         await _roster.setClassIncharge(c.id, null);
       }
     }
     if (classSection == null) return;
-    final classRow = await _roster.resolveOrCreateClass(classSection, schoolId: _schoolId, academicYear: _academicYear);
+    final classRow = await _roster.resolveOrCreateClass(
+      classSection,
+      schoolId: _schoolId,
+      academicYear: _academicYear,
+    );
     await _roster.setClassIncharge(classRow.id, teacherId);
   }
 
   /// Adds a brand-new classroom (e.g. "Class 6 - C") so it becomes available
   /// immediately for staff allotment, even before any student is enrolled.
   Future<void> addClassroom(String name, String section) async {
-    await _roster.createClass(schoolId: _schoolId, name: name, section: section, academicYear: _academicYear);
+    await _roster.createClass(
+      schoolId: _schoolId,
+      name: name,
+      section: section,
+      academicYear: _academicYear,
+    );
     await _refreshClassAndSubjectCaches();
     notifyListeners();
   }
 
-  Future<void> updateClassroom(ClassRow classroom, String name, String section) async {
-    await _roster.updateClassDetails(classroom.id, name: name, section: section);
+  Future<void> updateClassroom(
+    ClassRow classroom,
+    String name,
+    String section,
+  ) async {
+    await _roster.updateClassDetails(
+      classroom.id,
+      name: name,
+      section: section,
+    );
     await _refreshClassAndSubjectCaches();
     teachers = await _roster.fetchTeachers(_subjectNamesById, _classes);
     notifyListeners();
@@ -433,9 +540,18 @@ class AppDataProvider extends ChangeNotifier {
 
   Future<void> addStudent(StudentModel student) async {
     final classSection = '${student.className} - ${student.section}';
-    final classRow = await _roster.resolveOrCreateClass(classSection, schoolId: _schoolId, academicYear: _academicYear);
+    final classRow = await _roster.resolveOrCreateClass(
+      classSection,
+      schoolId: _schoolId,
+      academicYear: _academicYear,
+    );
     await _refreshClassAndSubjectCaches();
-    final created = await _roster.addStudent(student, _classesById, schoolId: _schoolId, classId: classRow.id);
+    final created = await _roster.addStudent(
+      student,
+      _classesById,
+      schoolId: _schoolId,
+      classId: classRow.id,
+    );
     students.add(created);
     notifyListeners();
   }
@@ -452,26 +568,57 @@ class AppDataProvider extends ChangeNotifier {
   }
 
   Future<void> addTimetableSlot(String classSection, TimetableSlot slot) async {
-    final classRow = await _roster.resolveOrCreateClass(classSection, schoolId: _schoolId, academicYear: _academicYear);
+    final classRow = await _roster.resolveOrCreateClass(
+      classSection,
+      schoolId: _schoolId,
+      academicYear: _academicYear,
+    );
     final isBreak = slot.teacher == '-';
-    final subjectId = isBreak ? null : await _roster.resolveOrCreateSubject(slot.subject, schoolId: _schoolId);
+    final subjectId = isBreak
+        ? null
+        : await _roster.resolveOrCreateSubject(
+            slot.subject,
+            schoolId: _schoolId,
+          );
     final teacherId = isBreak ? null : _teacherIdByName(slot.teacher);
     await _refreshClassAndSubjectCaches();
     final sortOrder = (_timetables[classSection]?.length ?? 0);
-    final created = await _academics.addTimetableSlot(classRow.id, slot, subjectId: subjectId, teacherId: teacherId, sortOrder: sortOrder);
+    final created = await _academics.addTimetableSlot(
+      classRow.id,
+      slot,
+      subjectId: subjectId,
+      teacherId: teacherId,
+      sortOrder: sortOrder,
+    );
     _timetables.putIfAbsent(classSection, () => []).add(created);
     notifyListeners();
   }
 
-  Future<void> saveTimetableSlotEdits(String classSection, TimetableSlot slot) async {
+  Future<void> saveTimetableSlotEdits(
+    String classSection,
+    TimetableSlot slot,
+  ) async {
     final isBreak = slot.teacher == '-';
-    final subjectId = isBreak ? null : await _roster.resolveOrCreateSubject(slot.subject, schoolId: _schoolId);
+    final subjectId = isBreak
+        ? null
+        : await _roster.resolveOrCreateSubject(
+            slot.subject,
+            schoolId: _schoolId,
+          );
     final teacherId = isBreak ? null : _teacherIdByName(slot.teacher);
-    await _academics.updateTimetableSlot(slot.id!, slot, subjectId: subjectId, teacherId: teacherId);
+    await _academics.updateTimetableSlot(
+      slot.id!,
+      slot,
+      subjectId: subjectId,
+      teacherId: teacherId,
+    );
     notifyListeners();
   }
 
-  Future<void> deleteTimetableSlot(String classSection, TimetableSlot slot) async {
+  Future<void> deleteTimetableSlot(
+    String classSection,
+    TimetableSlot slot,
+  ) async {
     await _academics.deleteTimetableSlot(slot.id!);
     _timetables[classSection]?.removeWhere((s) => s.id == slot.id);
     notifyListeners();

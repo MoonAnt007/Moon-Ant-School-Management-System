@@ -21,10 +21,13 @@ class SuperAdminDataProvider extends ChangeNotifier {
 
   int get totalAdmins => admins.length;
   int get activeAdmins => admins.where((a) => a.status == 'active').length;
-  int get suspendedAdmins => admins.where((a) => a.status == 'suspended').length;
+  int get suspendedAdmins =>
+      admins.where((a) => a.status == 'suspended').length;
 
-  List<PlatformAuditEntry> get recentAdminActivity =>
-      recentActivity.where((e) => e.targetType == 'admin' || e.actorType == 'admin').take(5).toList();
+  List<PlatformAuditEntry> get recentAdminActivity => recentActivity
+      .where((e) => e.targetType == 'admin' || e.actorType == 'admin')
+      .take(5)
+      .toList();
 
   List<PlatformAuditEntry> get recentSchoolActivity =>
       recentActivity.where((e) => e.targetType == 'school').take(5).toList();
@@ -45,6 +48,21 @@ class SuperAdminDataProvider extends ChangeNotifier {
       isLoading = false;
       notifyListeners();
     }
+  }
+
+  /// Re-fetches everything [initialize] does, without touching [isLoading] —
+  /// used for pull-to-refresh on the platform dashboard, which must never
+  /// trigger the full-screen loading state.
+  Future<void> refreshAll() async {
+    final results = await Future.wait([
+      _repo.fetchSchools(),
+      _repo.fetchAdmins(),
+      _repo.fetchAuditLogs(limit: 30),
+    ]);
+    schools = results[0] as List<PlatformSchool>;
+    admins = results[1] as List<PlatformAdminRow>;
+    recentActivity = results[2] as List<PlatformAuditEntry>;
+    notifyListeners();
   }
 
   Future<void> refreshSchools() async {
@@ -120,7 +138,10 @@ class SuperAdminDataProvider extends ChangeNotifier {
     await refreshAdmins();
   }
 
-  Future<void> setAdminPermissions(String id, Map<String, bool>? permissions) async {
+  Future<void> setAdminPermissions(
+    String id,
+    Map<String, bool>? permissions,
+  ) async {
     await _repo.setAdminPermissions(id, permissions);
     await refreshAdmins();
   }

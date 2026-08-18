@@ -13,6 +13,14 @@ class FeatureScaffold extends StatelessWidget {
   final Widget? bottomBar;
   final double maxContentWidth;
 
+  /// When set, wraps [body] in a [RefreshIndicator] that calls this on
+  /// pull-down, via [runRefresh] so a failed refresh shows a friendly
+  /// SnackBar instead of crashing. [body]'s own scrollable (ListView/
+  /// GridView/CustomScrollView) still needs `physics: const
+  /// AlwaysScrollableScrollPhysics()` so the gesture registers reliably even
+  /// with few items — see [RefreshableEmptyState] for the empty-list case.
+  final Future<void> Function()? onRefresh;
+
   const FeatureScaffold({
     super.key,
     required this.title,
@@ -21,15 +29,46 @@ class FeatureScaffold extends StatelessWidget {
     this.floatingActionButton,
     this.bottomBar,
     this.maxContentWidth = 720,
+    this.onRefresh,
   });
 
   @override
   Widget build(BuildContext context) {
+    final content = ResponsiveCenter(maxWidth: maxContentWidth, child: body);
     return Scaffold(
       appBar: AppBar(title: Text(title), actions: actions),
-      body: ResponsiveCenter(maxWidth: maxContentWidth, child: body),
+      body: onRefresh == null
+          ? content
+          : RefreshIndicator(
+              onRefresh: () => runRefresh(context, onRefresh!),
+              child: content,
+            ),
       floatingActionButton: floatingActionButton,
       bottomNavigationBar: bottomBar,
+    );
+  }
+}
+
+/// [EmptyState] wrapped in a minimal always-scrollable list, so a
+/// pull-to-refresh gesture still registers when there's nothing to show yet
+/// — a bare [EmptyState] has no Scrollable descendant for RefreshIndicator
+/// to listen to. Use this instead of [EmptyState] for the empty-list branch
+/// of any screen that sets [FeatureScaffold.onRefresh].
+class RefreshableEmptyState extends StatelessWidget {
+  final IconData icon;
+  final String message;
+
+  const RefreshableEmptyState({
+    super.key,
+    required this.icon,
+    required this.message,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      children: [EmptyState(icon: icon, message: message)],
     );
   }
 }

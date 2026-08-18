@@ -13,16 +13,26 @@ import '../../widgets/feature_scaffold.dart';
 /// table" rather than free-typed hex, so every pick is guaranteed valid and
 /// the preview always renders.
 const _swatchPalette = [
-  Color(0xFF6B4C3A), Color(0xFF3D2B22),
-  Color(0xFF1F7A6C), Color(0xFF12463D),
-  Color(0xFF2C5DA8), Color(0xFF16305A),
-  Color(0xFFE0507B), Color(0xFF7A2C46),
-  Color(0xFFE8C158), Color(0xFF8A6B1D),
-  Color(0xFF9C86CE), Color(0xFF5B4A82),
-  Color(0xFFE07567), Color(0xFF8A3D33),
-  Color(0xFF57C2B4), Color(0xFF2E7268),
-  Color(0xFF5B8FBF), Color(0xFF2E4F6E),
-  Color(0xFFF0A25A), Color(0xFF8C5A28),
+  Color(0xFF6B4C3A),
+  Color(0xFF3D2B22),
+  Color(0xFF1F7A6C),
+  Color(0xFF12463D),
+  Color(0xFF2C5DA8),
+  Color(0xFF16305A),
+  Color(0xFFE0507B),
+  Color(0xFF7A2C46),
+  Color(0xFFE8C158),
+  Color(0xFF8A6B1D),
+  Color(0xFF9C86CE),
+  Color(0xFF5B4A82),
+  Color(0xFFE07567),
+  Color(0xFF8A3D33),
+  Color(0xFF57C2B4),
+  Color(0xFF2E7268),
+  Color(0xFF5B8FBF),
+  Color(0xFF2E4F6E),
+  Color(0xFFF0A25A),
+  Color(0xFF8C5A28),
 ];
 
 class BannerManagementScreen extends StatelessWidget {
@@ -36,7 +46,8 @@ class BannerManagementScreen extends StatelessWidget {
     }
   }
 
-  String _colorToHex(Color color) => '#${color.toARGB32().toRadixString(16).padLeft(8, '0').substring(2)}';
+  String _colorToHex(Color color) =>
+      '#${color.toARGB32().toRadixString(16).padLeft(8, '0').substring(2)}';
 
   @override
   Widget build(BuildContext context) {
@@ -45,14 +56,23 @@ class BannerManagementScreen extends StatelessWidget {
 
     return FeatureScaffold(
       title: 'Home Page Posters',
+      onRefresh: data.refresh,
       floatingActionButton: FloatingActionButton(
         backgroundColor: AppColors.tileBanners,
-        onPressed: () => _showBannerForm(context, data, sortOrder: banners.length),
-        child: const Icon(Icons.add_photo_alternate_outlined, color: AppColors.white),
+        onPressed: () =>
+            _showBannerForm(context, data, sortOrder: banners.length),
+        child: const Icon(
+          Icons.add_photo_alternate_outlined,
+          color: AppColors.white,
+        ),
       ),
       body: banners.isEmpty
-          ? const EmptyState(icon: Icons.wallpaper_outlined, message: 'No posters yet. Tap + to add one.')
+          ? const RefreshableEmptyState(
+              icon: Icons.wallpaper_outlined,
+              message: 'No posters yet. Tap + to add one.',
+            )
           : ListView.separated(
+              physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.all(12),
               itemCount: banners.length,
               separatorBuilder: (_, _) => const SizedBox(height: 8),
@@ -61,29 +81,48 @@ class BannerManagementScreen extends StatelessWidget {
                 return Card(
                   clipBehavior: Clip.antiAlias,
                   child: ListTile(
-                    onTap: () => _showBannerForm(context, data, existing: banner, sortOrder: i),
+                    onTap: () => _showBannerForm(
+                      context,
+                      data,
+                      existing: banner,
+                      sortOrder: i,
+                    ),
                     leading: Container(
                       width: 44,
                       height: 44,
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(10),
                         gradient: LinearGradient(
-                          colors: [_parseHex(banner.gradient[0]), _parseHex(banner.gradient[1])],
+                          colors: [
+                            _parseHex(banner.gradient[0]),
+                            _parseHex(banner.gradient[1]),
+                          ],
                           begin: Alignment.topLeft,
                           end: Alignment.bottomRight,
                         ),
                       ),
                     ),
-                    title: Text(banner.title, style: const TextStyle(fontWeight: FontWeight.bold)),
+                    title: Text(
+                      banner.title,
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
                     subtitle: Text(
                       banner.description,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 12, color: AppColors.inkSoft),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.inkSoft,
+                      ),
                     ),
                     trailing: IconButton(
                       icon: const Icon(Icons.edit_outlined, size: 18),
-                      onPressed: () => _showBannerForm(context, data, existing: banner, sortOrder: i),
+                      onPressed: () => _showBannerForm(
+                        context,
+                        data,
+                        existing: banner,
+                        sortOrder: i,
+                      ),
                     ),
                   ),
                 );
@@ -92,25 +131,52 @@ class BannerManagementScreen extends StatelessWidget {
     );
   }
 
-  void _showBannerForm(BuildContext context, AppDataProvider data, {BannerItem? existing, required int sortOrder}) {
+  void _showBannerForm(
+    BuildContext context,
+    AppDataProvider data, {
+    BannerItem? existing,
+    required int sortOrder,
+  }) {
     final titleController = TextEditingController(text: existing?.title ?? '');
-    final descriptionController = TextEditingController(text: existing?.description ?? '');
-    Color startColor = existing != null ? _parseHex(existing.gradient[0]) : _swatchPalette[0];
-    Color endColor = existing != null ? _parseHex(existing.gradient[1]) : _swatchPalette[1];
+    final descriptionController = TextEditingController(
+      text: existing?.description ?? '',
+    );
+    Color startColor = existing != null
+        ? _parseHex(existing.gradient[0])
+        : _swatchPalette[0];
+    Color endColor = existing != null
+        ? _parseHex(existing.gradient[1])
+        : _swatchPalette[1];
 
     showResponsiveFormSheet(
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, setSheetState) => Padding(
-          padding: EdgeInsets.only(left: 20, right: 20, top: 20, bottom: 20 + MediaQuery.of(context).viewInsets.bottom),
+          padding: EdgeInsets.only(
+            left: 20,
+            right: 20,
+            top: 20,
+            bottom: 20 + MediaQuery.of(context).viewInsets.bottom,
+          ),
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(existing == null ? 'Add Poster' : 'Edit Poster', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+                Text(
+                  existing == null ? 'Add Poster' : 'Edit Poster',
+                  style: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
                 const SizedBox(height: 16),
-                TextField(controller: titleController, decoration: const InputDecoration(hintText: 'Title (e.g. Annual Day)')),
+                TextField(
+                  controller: titleController,
+                  decoration: const InputDecoration(
+                    hintText: 'Title (e.g. Annual Day)',
+                  ),
+                ),
                 const SizedBox(height: 10),
                 TextField(
                   controller: descriptionController,
@@ -124,7 +190,11 @@ class BannerManagementScreen extends StatelessWidget {
                       child: _SwatchPicker(
                         label: 'Gradient start',
                         color: startColor,
-                        onTap: () => _pickColor(context, startColor, (c) => setSheetState(() => startColor = c)),
+                        onTap: () => _pickColor(
+                          context,
+                          startColor,
+                          (c) => setSheetState(() => startColor = c),
+                        ),
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -132,7 +202,11 @@ class BannerManagementScreen extends StatelessWidget {
                       child: _SwatchPicker(
                         label: 'Gradient end',
                         color: endColor,
-                        onTap: () => _pickColor(context, endColor, (c) => setSheetState(() => endColor = c)),
+                        onTap: () => _pickColor(
+                          context,
+                          endColor,
+                          (c) => setSheetState(() => endColor = c),
+                        ),
                       ),
                     ),
                   ],
@@ -149,7 +223,13 @@ class BannerManagementScreen extends StatelessWidget {
                     ),
                   ),
                   alignment: Alignment.center,
-                  child: const Text('Preview', style: TextStyle(color: AppColors.white, fontWeight: FontWeight.bold)),
+                  child: const Text(
+                    'Preview',
+                    style: TextStyle(
+                      color: AppColors.white,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
                 ),
                 const SizedBox(height: 18),
                 Row(
@@ -157,8 +237,14 @@ class BannerManagementScreen extends StatelessWidget {
                     if (existing != null)
                       Expanded(
                         child: OutlinedButton(
-                          style: OutlinedButton.styleFrom(foregroundColor: AppColors.danger, side: const BorderSide(color: AppColors.danger)),
-                          onPressed: () => runFormSubmit(context, () => data.deleteBanner(existing)),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppColors.danger,
+                            side: const BorderSide(color: AppColors.danger),
+                          ),
+                          onPressed: () => runFormSubmit(
+                            context,
+                            () => data.deleteBanner(existing),
+                          ),
                           child: const Text('Delete'),
                         ),
                       ),
@@ -201,7 +287,11 @@ class BannerManagementScreen extends StatelessWidget {
     );
   }
 
-  void _pickColor(BuildContext context, Color current, ValueChanged<Color> onPicked) {
+  void _pickColor(
+    BuildContext context,
+    Color current,
+    ValueChanged<Color> onPicked,
+  ) {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
@@ -224,17 +314,33 @@ class BannerManagementScreen extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: swatch,
                     shape: BoxShape.circle,
-                    border: selected ? Border.all(color: AppColors.ink, width: 2.5) : null,
-                    boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.15), blurRadius: 3)],
+                    border: selected
+                        ? Border.all(color: AppColors.ink, width: 2.5)
+                        : null,
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.15),
+                        blurRadius: 3,
+                      ),
+                    ],
                   ),
-                  child: selected ? const Icon(Icons.check, color: AppColors.white, size: 18) : null,
+                  child: selected
+                      ? const Icon(
+                          Icons.check,
+                          color: AppColors.white,
+                          size: 18,
+                        )
+                      : null,
                 ),
               );
             }).toList(),
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
         ],
       ),
     );
@@ -246,7 +352,11 @@ class _SwatchPicker extends StatelessWidget {
   final Color color;
   final VoidCallback onTap;
 
-  const _SwatchPicker({required this.label, required this.color, required this.onTap});
+  const _SwatchPicker({
+    required this.label,
+    required this.color,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -268,7 +378,10 @@ class _SwatchPicker extends StatelessWidget {
             ),
             const SizedBox(width: 10),
             Expanded(
-              child: Text(label, style: const TextStyle(fontSize: 13, color: AppColors.inkSoft)),
+              child: Text(
+                label,
+                style: const TextStyle(fontSize: 13, color: AppColors.inkSoft),
+              ),
             ),
             const Icon(Icons.expand_more, size: 18, color: AppColors.inkSoft),
           ],
