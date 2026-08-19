@@ -26,6 +26,8 @@ import { transportRoutesRouter, studentTransportRouter } from './routes/transpor
 import { onlineTestsRouter } from './routes/onlineTests';
 import { attendanceRouter } from './routes/attendance';
 import { attendanceReportsRouter } from './routes/attendanceReports';
+import { teacherAbsencesRouter } from './routes/teacherAbsences';
+import { attendanceAssignmentsRouter } from './routes/attendanceAssignments';
 import { remarksRouter } from './routes/remarks';
 import { adminRouter } from './routes/admin';
 import { platformSchoolsRouter } from './routes/platformSchools';
@@ -66,6 +68,8 @@ app.use('/student-transport', studentTransportRouter);
 app.use('/online-tests', onlineTestsRouter);
 app.use('/attendance', attendanceRouter);
 app.use('/attendance-reports', attendanceReportsRouter);
+app.use('/teacher-absences', teacherAbsencesRouter);
+app.use('/attendance-assignments', attendanceAssignmentsRouter);
 app.use('/remarks', remarksRouter);
 app.use('/admin', adminRouter);
 app.use('/platform/schools', platformSchoolsRouter);

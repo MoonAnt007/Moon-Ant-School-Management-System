@@ -44,6 +44,12 @@ enum AdminStatus {
   suspended
 }
 
+enum AssignmentStatus {
+  active
+  cancelled
+  no_substitute_found
+}
+
 // The Super Admin account. Deliberately NOT a Profile row: every Profile is
 // required to belong to one school_id and every existing route scopes its
 // queries by req.user.schoolId, so a platform-level account that must never
@@ -110,18 +116,20 @@ model School {
   created_at    DateTime     @default(now()) @db.Timestamptz
   updated_at    DateTime     @default(now()) @db.Timestamptz
 
-  subjects         Subject[]
-  profiles         Profile[]
-  classes          Class[]
-  students         Student[]
-  banners          Banner[]
-  news_events      NewsEvent[]
-  calendar_events  CalendarEvent[]
-  notifications    Notification[]
-  chat_threads     ChatThread[]
-  exams            Exam[]
-  fee_structures   FeeStructure[]
-  transport_routes TransportRoute[]
+  subjects               Subject[]
+  profiles               Profile[]
+  classes                Class[]
+  students               Student[]
+  banners                Banner[]
+  news_events            NewsEvent[]
+  calendar_events        CalendarEvent[]
+  notifications          Notification[]
+  chat_threads           ChatThread[]
+  exams                  Exam[]
+  fee_structures         FeeStructure[]
+  transport_routes       TransportRoute[]
+  teacher_absences       TeacherAbsence[]
+  attendance_assignments AttendanceAssignment[]
 
   @@map("schools")
 }
@@ -187,6 +195,13 @@ model Profile {
   attendance_marked        AttendanceRecord[]    @relation("AttendanceMarkedBy")
   remarks_written          Remark[]              @relation("RemarksTeacher")
 
+  teacher_absences_as_teacher          TeacherAbsence[]       @relation("TeacherAbsenceTeacher")
+  teacher_absences_requested           TeacherAbsence[]       @relation("TeacherAbsenceRequestedBy")
+  teacher_absences_reviewed            TeacherAbsence[]       @relation("TeacherAbsenceReviewedBy")
+  attendance_assignments_as_regular    AttendanceAssignment[] @relation("AssignmentRegularTeacher")
+  attendance_assignments_as_substitute AttendanceAssignment[] @relation("AssignmentSubstituteTeacher")
+  attendance_assignments_assigned      AttendanceAssignment[] @relation("AssignmentAssignedBy")
+
   @@unique([school_id, phone])
   @@map("profiles")
 }
@@ -202,8 +217,8 @@ model Class {
   created_at          DateTime @default(now()) @db.Timestamptz
   updated_at          DateTime @default(now()) @db.Timestamptz
 
-  school                 School                @relation(fields: [school_id], references: [id], onDelete: Cascade)
-  incharge_teacher       Profile?              @relation("ClassIncharge", fields: [incharge_teacher_id], references: [id], onDelete: SetNull)
+  school                 School                 @relation(fields: [school_id], references: [id], onDelete: Cascade)
+  incharge_teacher       Profile?               @relation("ClassIncharge", fields: [incharge_teacher_id], references: [id], onDelete: SetNull)
   students               Student[]
   teacher_class_subjects TeacherClassSubject[]
   notifications          Notification[]
@@ -213,6 +228,7 @@ model Class {
   fee_structures         FeeStructure[]
   online_tests           OnlineTest[]
   attendance_records     AttendanceRecord[]
+  attendance_assignments AttendanceAssignment[]
 
   @@unique([school_id, name, section, academic_year])
   @@map("classes")
@@ -386,6 +402,72 @@ model LeaveRequest {
   @@map("leave_requests")
 }
 
+// Teacher-side counterpart to LeaveRequest (which is student-only). Both an
+// admin (auto-approved) and the teacher themself (pending admin approval) may
+// create one; only entering status=approved triggers substituteAssignment's
+// automatic search — see src/services/substituteAssignment.ts.
+model TeacherAbsence {
+  id           String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  school_id    String      @db.Uuid
+  teacher_id   String      @db.Uuid
+  from_date    DateTime    @db.Date
+  to_date      DateTime    @db.Date
+  reason       String
+  status       LeaveStatus @default(pending)
+  requested_by String      @db.Uuid
+  reviewed_by  String?     @db.Uuid
+  reviewed_at  DateTime?   @db.Timestamptz
+  created_at   DateTime    @default(now()) @db.Timestamptz
+  updated_at   DateTime    @default(now()) @db.Timestamptz
+
+  school      School                 @relation(fields: [school_id], references: [id], onDelete: Cascade)
+  teacher     Profile                @relation("TeacherAbsenceTeacher", fields: [teacher_id], references: [id], onDelete: Cascade)
+  requester   Profile                @relation("TeacherAbsenceRequestedBy", fields: [requested_by], references: [id], onDelete: Cascade)
+  reviewer    Profile?               @relation("TeacherAbsenceReviewedBy", fields: [reviewed_by], references: [id], onDelete: SetNull)
+  assignments AttendanceAssignment[]
+
+  @@index([school_id, teacher_id])
+  @@index([school_id, status])
+  @@map("teacher_absences")
+}
+
+// One row per (class_id, assignment_date): tracks who is authorized to take
+// that class's daily attendance when its incharge teacher is absent.
+// Attendance itself stays class+day grain (see AttendanceRecord) — this table
+// does not add a period dimension to attendance; timetable_slot_id is a
+// nullable, purely informational anchor used by the selection algorithm's
+// busy-check and for display, never part of a uniqueness/authorization key.
+// Authorization: see authz.ts's isActiveSubstituteFor(), consumed additively
+// by attendance.ts's GET/PUT alongside the existing teachesClass() check.
+model AttendanceAssignment {
+  id                    String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  school_id             String           @db.Uuid
+  class_id              String           @db.Uuid
+  assignment_date       DateTime         @db.Date
+  regular_teacher_id    String           @db.Uuid
+  substitute_teacher_id String?          @db.Uuid
+  teacher_absence_id    String           @db.Uuid
+  timetable_slot_id     String?          @db.Uuid
+  assignment_method     String           @default("auto") // 'auto' | 'manual'
+  status                AssignmentStatus @default(active)
+  assigned_by           String?          @db.Uuid // admin who manually (re)assigned/cancelled; null = system
+  created_at            DateTime         @default(now()) @db.Timestamptz
+  updated_at            DateTime         @default(now()) @db.Timestamptz
+
+  school             School         @relation(fields: [school_id], references: [id], onDelete: Cascade)
+  class              Class          @relation(fields: [class_id], references: [id], onDelete: Cascade)
+  regular_teacher    Profile        @relation("AssignmentRegularTeacher", fields: [regular_teacher_id], references: [id], onDelete: Cascade)
+  substitute_teacher Profile?       @relation("AssignmentSubstituteTeacher", fields: [substitute_teacher_id], references: [id], onDelete: SetNull)
+  teacher_absence    TeacherAbsence @relation(fields: [teacher_absence_id], references: [id], onDelete: Cascade)
+  timetable_slot     TimetableSlot? @relation(fields: [timetable_slot_id], references: [id], onDelete: SetNull)
+  assigned_by_admin  Profile?       @relation("AssignmentAssignedBy", fields: [assigned_by], references: [id], onDelete: SetNull)
+
+  @@unique([class_id, assignment_date])
+  @@index([school_id, assignment_date])
+  @@index([substitute_teacher_id, assignment_date])
+  @@map("attendance_assignments")
+}
+
 model ChatThread {
   id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   school_id  String   @db.Uuid
@@ -471,9 +553,10 @@ model TimetableSlot {
   created_at  DateTime @default(now()) @db.Timestamptz
   updated_at  DateTime @default(now()) @db.Timestamptz
 
-  class   Class    @relation(fields: [class_id], references: [id], onDelete: Cascade)
-  subject Subject? @relation(fields: [subject_id], references: [id], onDelete: SetNull)
-  teacher Profile? @relation("TimetableTeacher", fields: [teacher_id], references: [id], onDelete: SetNull)
+  class                  Class                  @relation(fields: [class_id], references: [id], onDelete: Cascade)
+  subject                Subject?               @relation(fields: [subject_id], references: [id], onDelete: SetNull)
+  teacher                Profile?               @relation("TimetableTeacher", fields: [teacher_id], references: [id], onDelete: SetNull)
+  attendance_assignments AttendanceAssignment[]
 
   @@unique([class_id, day_of_week, start_time])
   @@map("timetable_slots")

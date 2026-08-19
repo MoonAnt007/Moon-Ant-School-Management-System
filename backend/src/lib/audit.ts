@@ -2,8 +2,11 @@ import { Prisma } from '@prisma/client';
 import { db } from '../db';
 
 type AuditEntry = {
-  actorType: 'platform_admin' | 'admin';
-  actorId: string;
+  // 'system' covers the automatic substitute-assignment engine, which has no
+  // human actor (see src/services/substituteAssignment.ts) — everything else
+  // about this helper's original platform-admin-only usage is unchanged.
+  actorType: 'platform_admin' | 'admin' | 'system';
+  actorId?: string;
   actorLabel: string;
   action: string;
   targetType?: string;
@@ -19,14 +22,17 @@ export async function platformAdminLabel(id: string): Promise<string> {
   return admin?.name ?? id;
 }
 
-/** Writes one platform audit-log row. Only ever called from the /platform/*
- * routes and login/logout — never from a student/parent-facing route — so
- * it structurally cannot end up carrying student or parent data. */
+/** Writes one audit-log row. Originally only ever called from the
+ * /platform/* routes and login/logout — never from a student/parent-facing
+ * route — so it structurally could not carry student or parent data. Also
+ * called from the teacher-absence/substitute-assignment flow now (admin and
+ * system actors only, still never a student/parent-facing route), so that
+ * invariant still holds. */
 export async function logAudit(entry: AuditEntry): Promise<void> {
   await db.auditLog.create({
     data: {
       actor_type: entry.actorType,
-      actor_id: entry.actorId,
+      actor_id: entry.actorId ?? null,
       actor_label: entry.actorLabel,
       action: entry.action,
       target_type: entry.targetType ?? null,

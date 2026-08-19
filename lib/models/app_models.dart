@@ -293,6 +293,62 @@ class AttendanceRecord {
   AttendanceRecord({required this.student, this.status = AttendanceStatus.present});
 }
 
+/// Teacher-side counterpart to [LeaveRequest] (which is student-only) — see
+/// backend's TeacherAbsence model. Raising one is the event that triggers
+/// automatic substitute search once it reaches [LeaveStatus.approved]:
+/// immediately when an admin creates it, or after admin review when the
+/// teacher self-requests it.
+class TeacherAbsence {
+  final String? id;
+  final String teacherId;
+  final String teacherName;
+  final String fromDate;
+  final String toDate;
+  final String reason;
+  LeaveStatus status;
+
+  TeacherAbsence({
+    this.id,
+    required this.teacherId,
+    required this.teacherName,
+    required this.fromDate,
+    required this.toDate,
+    required this.reason,
+    this.status = LeaveStatus.pending,
+  });
+}
+
+enum SubstituteStatus { active, cancelled, noSubstituteFound }
+
+/// One class's substitute-attendance situation for one date — mirrors the
+/// backend's AttendanceAssignment (one row per class+date). A class with no
+/// row at all for a given date is having a normal day (its regular/incharge
+/// teacher is present) — that's not represented by an absence of an instance
+/// of this class, not a "status" value.
+class SubstituteAssignment {
+  final String id;
+  final String classId;
+  final String classSection; // "Name - Section"
+  final String assignmentDate; // "YYYY-MM-DD"
+  final String regularTeacherName;
+  final String? substituteTeacherId;
+  final String? substituteTeacherName;
+  SubstituteStatus status;
+  final String assignmentMethod; // 'auto' | 'manual'
+
+  SubstituteAssignment({
+    required this.id,
+    required this.classId,
+    required this.classSection,
+    required this.assignmentDate,
+    required this.regularTeacherName,
+    this.substituteTeacherId,
+    this.substituteTeacherName,
+    this.status = SubstituteStatus.active,
+    this.assignmentMethod = 'auto',
+  });
+}
+
 class RemarkItem {
   final String? id;
   final String studentId;

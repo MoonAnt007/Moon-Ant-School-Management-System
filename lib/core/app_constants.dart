@@ -53,10 +53,12 @@ class AppRoutes {
   static const String attendance = '/attendance';
   static const String students = '/students';
   static const String remark = '/remark';
+  static const String substituteDuty = '/substitute-duty';
 
   static const String staff = '/staff';
   static const String classIncharge = '/class-incharge';
   static const String banners = '/banners';
+  static const String substituteCoverage = '/substitute-coverage';
 
   // Super Admin (platform-level) only.
   static const String superAdminDashboard = '/super-admin/dashboard';

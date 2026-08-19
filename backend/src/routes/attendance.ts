@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { db } from '../db';
 import { dateOnly } from '../lib/serialize';
-import { isAdminWithPermission, requireAuth, teachesClass, denyPlatformAdmin } from '../lib/authz';
+import { isAdminWithPermission, requireAuth, teachesClass, isActiveSubstituteFor, denyPlatformAdmin } from '../lib/authz';
 import { badRequest, forbidden } from '../lib/errors';
 
 export const attendanceRouter = Router();
@@ -19,11 +19,12 @@ attendanceRouter.get('/', async (req, res, next) => {
   try {
     const classId = req.query.class_id;
     if (typeof classId !== 'string') return next(badRequest('class_id is required'));
-    if (!((await isAdminWithPermission(req.user!, 'attendance.view')) || (await teachesClass(req.user!, classId)))) {
-      return next(forbidden());
-    }
-
     const date = typeof req.query.date === 'string' ? req.query.date : today();
+    const authorized =
+      (await isAdminWithPermission(req.user!, 'attendance.view')) ||
+      (await teachesClass(req.user!, classId)) ||
+      (req.user!.role === 'teacher' && (await isActiveSubstituteFor(req.user!, classId, new Date(date))));
+    if (!authorized) return next(forbidden());
     const rows = await db.attendanceRecord.findMany({
       where: { class_id: classId, attendance_date: new Date(date) },
       select: { student_id: true, status: true },
@@ -46,12 +47,13 @@ const setSchema = z.object({
 attendanceRouter.put('/', async (req, res, next) => {
   try {
     const body = setSchema.parse(req.body);
+    const attendance_date = new Date(body.attendance_date || today());
     const authorized =
       (await isAdminWithPermission(req.user!, 'attendance.manage')) ||
-      (req.user!.role === 'teacher' && (await teachesClass(req.user!, body.class_id)));
+      (req.user!.role === 'teacher' &&
+        ((await teachesClass(req.user!, body.class_id)) ||
+          (await isActiveSubstituteFor(req.user!, body.class_id, attendance_date))));
     if (!authorized) return next(forbidden());
-
-    const attendance_date = new Date(body.attendance_date || today());
     const row = await db.attendanceRecord.upsert({
       where: { student_id_attendance_date: { student_id: body.student_id, attendance_date } },
       create: {

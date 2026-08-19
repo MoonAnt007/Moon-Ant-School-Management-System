@@ -88,6 +88,7 @@ export const PERMISSION_KEYS = [
   'attendance.manage',
   'attendance.view',
   'attendance.reports',
+  'attendance.substitutes',
   'fees.manage',
   'fees.view',
   'fees.reports',
@@ -169,6 +170,20 @@ export async function isChatParticipant(user: AuthUser, threadId: string): Promi
   return Boolean(link);
 }
 
+/** True only if [user] is the ACTIVE substitute teacher for [classId] on
+ * [date] — i.e. there's an AttendanceAssignment row for that (class, date)
+ * with status='active' and substitute_teacher_id === user.sub. Consumed
+ * additively by attendance.ts's GET/PUT alongside the existing
+ * teachesClass()/isAdminWithPermission() checks; being merely "free" during
+ * that period does NOT satisfy this — only a live assignment does (spec
+ * section 2's "free does not imply authorized"). */
+export async function isActiveSubstituteFor(user: AuthUser, classId: string, date: Date): Promise<boolean> {
+  const row = await db.attendanceAssignment.findUnique({
+    where: { class_id_assignment_date: { class_id: classId, assignment_date: date } },
+  });
+  return Boolean(row && row.status === 'active' && row.substitute_teacher_id === user.sub);
+}
+
 /** Mirrors teaches_class() OR guardian_of_student() combos used repeatedly
  * across the original policies: "teacher of this class, or guardian of a
  * student in it". */
@@ -181,17 +196,28 @@ export async function teachesOrGuardianOfClass(user: AuthUser, classId: string):
 }
 
 /** The exact class-visibility predicate shared by classes_select,
- * homework_select, timetable_select, exams_select and online_tests_select:
- * admin sees every class; a teacher sees classes they're assigned to or are
- * incharge of; a parent sees classes containing one of their children. */
+ * homework_select, timetable_select, exams_select, online_tests_select and
+ * students_select: admin sees every class; a teacher sees classes they're
+ * assigned to, are incharge of, or currently hold an ACTIVE substitute
+ * assignment for (added for automatic substitute assignment — without this,
+ * a substitute could authenticate for attendance GET/PUT via
+ * isActiveSubstituteFor() but couldn't see the class's own student roster,
+ * which the Flutter attendance screen needs to render); a parent sees
+ * classes containing one of their children. */
 export async function scopedClassIds(user: AuthUser): Promise<string[] | 'all'> {
   if (isAdmin(user)) return 'all';
   if (user.role === 'teacher') {
-    const [assigned, incharge] = await Promise.all([
+    const [assigned, incharge, substituting] = await Promise.all([
       db.teacherClassSubject.findMany({ where: { teacher_id: user.sub }, select: { class_id: true } }),
       db.class.findMany({ where: { incharge_teacher_id: user.sub }, select: { id: true } }),
+      db.attendanceAssignment.findMany({
+        where: { substitute_teacher_id: user.sub, status: 'active' },
+        select: { class_id: true },
+      }),
     ]);
-    return Array.from(new Set([...assigned.map((a) => a.class_id), ...incharge.map((c) => c.id)]));
+    return Array.from(
+      new Set([...assigned.map((a) => a.class_id), ...incharge.map((c) => c.id), ...substituting.map((s) => s.class_id)])
+    );
   }
   const links = await db.studentGuardian.findMany({
     where: { guardian_id: user.sub },

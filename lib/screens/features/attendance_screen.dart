@@ -23,6 +23,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     final presentCount = records
         .where((r) => r.status == AttendanceStatus.present)
         .length;
+    final substituteContext = data.todaySubstituteAssignment;
 
     return Scaffold(
       appBar: AppBar(
@@ -37,6 +38,38 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
             if (data.myInchargeClassrooms.isNotEmpty)
               _AttendanceReportPanel(
                 inchargeClasses: data.myInchargeClassrooms,
+              ),
+            if (substituteContext != null)
+              Container(
+                width: double.infinity,
+                margin: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: AppColors.tileSubstitute.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: AppColors.tileSubstitute.withValues(alpha: 0.4)),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.swap_horiz_outlined, color: AppColors.tileSubstitute),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Substitute Attendance',
+                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                          ),
+                          Text(
+                            'Class ${substituteContext.classSection}  •  Regular Teacher: ${substituteContext.regularTeacherName}',
+                            style: const TextStyle(fontSize: 12, color: AppColors.inkSoft),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
             Container(
               width: double.infinity,

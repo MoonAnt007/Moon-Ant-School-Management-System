@@ -117,6 +117,13 @@ class DashboardScreen extends StatelessWidget {
       route: AppRoutes.attendance,
     ),
     DashboardTileConfig(
+      label: 'Substitute Duty',
+      icon: Icons.swap_horiz_outlined,
+      color: AppColors.tileSubstitute,
+      route: AppRoutes.substituteDuty,
+      badge: data.pendingSubstituteDutyCount,
+    ),
+    DashboardTileConfig(
       label: 'Time Table',
       icon: Icons.calendar_view_week_outlined,
       color: AppColors.tileTimetable,
@@ -197,6 +204,19 @@ class DashboardScreen extends StatelessWidget {
       icon: Icons.account_balance_wallet_outlined,
       color: AppColors.tileFees,
       route: AppRoutes.fees,
+    ),
+    DashboardTileConfig(
+      label: 'Teacher Absences',
+      icon: Icons.event_busy_outlined,
+      color: AppColors.tileSubstitute,
+      route: AppRoutes.substituteDuty,
+      badge: data.pendingAbsenceReviewCount,
+    ),
+    DashboardTileConfig(
+      label: 'Substitutes',
+      icon: Icons.swap_horiz_outlined,
+      color: AppColors.tileSubstituteCoverage,
+      route: AppRoutes.substituteCoverage,
     ),
   ];
 

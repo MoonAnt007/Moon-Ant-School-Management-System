@@ -33,6 +33,8 @@ import 'screens/features/remark_screen.dart';
 import 'screens/features/schools_management_screen.dart';
 import 'screens/features/staff_management_screen.dart';
 import 'screens/features/students_screen.dart';
+import 'screens/features/substitute_coverage_screen.dart';
+import 'screens/features/teacher_absence_screen.dart';
 import 'screens/features/timetable_screen.dart';
 import 'screens/features/transport_screen.dart';
 
@@ -91,6 +93,8 @@ class MoonAntApp extends StatelessWidget {
           AppRoutes.staff: (_) => const StaffManagementScreen(),
           AppRoutes.classIncharge: (_) => const ClassInchargeScreen(),
           AppRoutes.banners: (_) => const BannerManagementScreen(),
+          AppRoutes.substituteDuty: (_) => const TeacherAbsenceScreen(),
+          AppRoutes.substituteCoverage: (_) => const SubstituteCoverageScreen(),
           AppRoutes.superAdminDashboard: (_) => const SuperAdminDashboardScreen(),
           AppRoutes.schoolsManagement: (_) => const SchoolsManagementScreen(),
           AppRoutes.adminManagement: (_) => const AdminManagementScreen(),

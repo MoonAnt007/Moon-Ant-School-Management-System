@@ -7,6 +7,7 @@ import '../data/repositories/fees_repository.dart';
 import '../data/repositories/leave_repository.dart';
 import '../data/repositories/notifications_repository.dart';
 import '../data/repositories/roster_repository.dart';
+import '../data/repositories/substitute_repository.dart';
 import '../data/repositories/transport_repository.dart';
 import '../models/app_models.dart';
 
@@ -26,6 +27,7 @@ class AppDataProvider extends ChangeNotifier {
   final _feesRepo = FeesRepository();
   final _transportRepo = TransportRepository();
   final _academics = AcademicsRepository();
+  final _substituteRepo = SubstituteRepository();
 
   bool isLoading = true;
   String _schoolId = '';
@@ -38,6 +40,7 @@ class AppDataProvider extends ChangeNotifier {
   Map<String, String> _classSectionByClassId = {};
   Map<String, String> _subjectNamesById = {};
   ClassRow? _myInchargeClass;
+  SubstituteAssignment? _myTodaySubstituteAssignment;
 
   List<StudentModel> students = [];
   List<TeacherModel> teachers = [];
@@ -54,6 +57,8 @@ class AppDataProvider extends ChangeNotifier {
   List<OnlineTestItem> onlineTests = [];
   List<RemarkItem> remarks = [];
   List<AttendanceRecord> todayAttendance = [];
+  List<TeacherAbsence> teacherAbsences = [];
+  List<SubstituteAssignment> mySubstituteAssignments = [];
 
   final Map<String, List<TimetableSlot>> _timetables = {};
 
@@ -101,6 +106,28 @@ class AppDataProvider extends ChangeNotifier {
     }
     return null;
   }
+
+  /// Today's ACTIVE substitute assignment for the signed-in teacher, if any
+  /// — null when they're a class incharge (their own class always takes
+  /// priority for the single [todayAttendance] slot this app models; a
+  /// teacher who is simultaneously incharge of one class AND a substitute
+  /// for another on the same day is a known, accepted edge case this single
+  /// "today's attendance" list doesn't cover), or simply not a substitute
+  /// today. Drives the dashboard badge and the substitute-attendance banner.
+  SubstituteAssignment? get todaySubstituteAssignment =>
+      _myInchargeClass == null ? _myTodaySubstituteAssignment : null;
+
+  int get pendingSubstituteDutyCount => mySubstituteAssignments.length;
+
+  int get pendingAbsenceReviewCount =>
+      teacherAbsences.where((a) => a.status == LeaveStatus.pending).length;
+
+  /// Matches the backend's `today()` helper (attendance.ts et al.), which is
+  /// UTC-based rather than school-timezone-aware — reusing that exact
+  /// existing convention here (rather than local device time) keeps this
+  /// date-scoped substitute-assignment matching consistent with whatever
+  /// "today" the backend resolves for the same GET/PUT /attendance calls.
+  static String todayIso() => DateTime.now().toUtc().toIso8601String().substring(0, 10);
 
   /// Loads everything the current signed-in user is allowed to see. Row
   /// Level Security does the actual scoping server-side — a parent's
@@ -193,11 +220,31 @@ class AppDataProvider extends ChangeNotifier {
       }
     }
 
-    if (_myInchargeClass != null) {
-      todayAttendance = await _academics.fetchTodayAttendance(
-        studentsIn(_myInchargeClass!.classSection),
-        _myInchargeClass!.id,
-      );
+    mySubstituteAssignments = _myRole == UserRole.teacher
+        ? await _substituteRepo.fetchMyAssignments()
+        : [];
+    teacherAbsences = await _substituteRepo.fetchTeacherAbsences(
+      teacherId: _myRole == UserRole.teacher ? _myProfileId : null,
+      teacherNamesById: {for (final t in teachers) t.id: t.name},
+    );
+    final todayIso = AppDataProvider.todayIso();
+    _myTodaySubstituteAssignment = null;
+    for (final a in mySubstituteAssignments) {
+      if (a.assignmentDate == todayIso && a.status == SubstituteStatus.active) {
+        _myTodaySubstituteAssignment = a;
+        break;
+      }
+    }
+
+    // Class-incharge takes priority (matches today's behavior exactly); a
+    // non-incharge teacher who holds an active substitute assignment for
+    // today gets that class's roster here instead — the only change to this
+    // existing attendance-loading flow.
+    final attendanceClassId = _myInchargeClass?.id ?? _myTodaySubstituteAssignment?.classId;
+    if (attendanceClassId != null) {
+      final section = _myInchargeClass?.classSection ?? _myTodaySubstituteAssignment?.classSection;
+      final classStudents = section != null ? studentsIn(section) : const <StudentModel>[];
+      todayAttendance = await _academics.fetchTodayAttendance(classStudents, attendanceClassId);
     }
   }
 
@@ -227,6 +274,8 @@ class AppDataProvider extends ChangeNotifier {
     onlineTests = [];
     remarks = [];
     todayAttendance = [];
+    teacherAbsences = [];
+    mySubstituteAssignments = [];
     _timetables.clear();
     _classes = [];
     _classesById = {};
@@ -234,6 +283,7 @@ class AppDataProvider extends ChangeNotifier {
     _classSectionByClassId = {};
     _subjectNamesById = {};
     _myInchargeClass = null;
+    _myTodaySubstituteAssignment = null;
   }
 
   Future<void> markNotificationRead(NotificationItem item) async {
@@ -293,6 +343,52 @@ class AppDataProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// [teacherId] is only honored by the backend when the caller is an admin
+  /// (creates an auto-approved absence for that teacher, immediately
+  /// triggering automatic substitute search); a teacher caller always
+  /// raises their own pending self-request regardless of [teacherId].
+  Future<TeacherAbsence> submitTeacherAbsence({
+    String? teacherId,
+    required String teacherName,
+    required String fromDate,
+    required String toDate,
+    required String reason,
+  }) async {
+    final created = await _substituteRepo.submitTeacherAbsence(
+      teacherId: teacherId,
+      teacherName: teacherName,
+      fromDate: fromDate,
+      toDate: toDate,
+      reason: reason,
+    );
+    teacherAbsences.insert(0, created);
+    notifyListeners();
+    return created;
+  }
+
+  /// Approving fans out into automatic substitute assignments server-side;
+  /// this provider only reflects the absence's own status locally — view the
+  /// coverage screen (fetchSubstituteCoverage) to see resulting assignments.
+  Future<void> reviewTeacherAbsence(TeacherAbsence absence, LeaveStatus status) async {
+    await _substituteRepo.reviewTeacherAbsence(absence.id!, status);
+    absence.status = status;
+    notifyListeners();
+  }
+
+  /// Admin coverage view for one date (defaults to today) — fetched on
+  /// demand rather than cached on this provider, since it's date-scoped.
+  Future<List<SubstituteAssignment>> fetchSubstituteCoverage({String? date}) {
+    return _substituteRepo.fetchCoverage(date: date);
+  }
+
+  Future<SubstituteAssignment> reassignSubstitute(String assignmentId, String? substituteTeacherId) {
+    return _substituteRepo.reassignSubstitute(assignmentId, substituteTeacherId);
+  }
+
+  Future<SubstituteAssignment> cancelSubstituteAssignment(String assignmentId) {
+    return _substituteRepo.cancelAssignment(assignmentId);
+  }
+
   Future<void> sendChatMessage(ChatThread thread, String text) async {
     final message = await _chatRepo.sendMessage(thread.id, _myProfileId, text);
     thread.messages.add(message);
@@ -312,7 +408,7 @@ class AppDataProvider extends ChangeNotifier {
   ) async {
     record.status = status;
     notifyListeners();
-    final classId = _myInchargeClass?.id;
+    final classId = _myInchargeClass?.id ?? _myTodaySubstituteAssignment?.classId;
     if (classId == null) return;
     await _academics.setAttendance(
       record.student.id,

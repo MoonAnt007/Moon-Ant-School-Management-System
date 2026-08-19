@@ -34,6 +34,8 @@ class AppColors {
   static const Color tileStaff = Color(0xFF6C7BC2);
   static const Color tileClassIncharge = Color(0xFF3D9C8F);
   static const Color tileBanners = Color(0xFFB2846B);
+  static const Color tileSubstitute = Color(0xFF7E9BD1);
+  static const Color tileSubstituteCoverage = Color(0xFFCB8A3E);
 
   /// Super Admin platform dashboard tiles.
   static const Color tileSchools = Color(0xFF4E7FBF);
